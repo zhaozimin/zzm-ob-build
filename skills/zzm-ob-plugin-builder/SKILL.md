@@ -1,6 +1,7 @@
 ---
 name: zzm-ob-plugin-builder
 description: zzm-ob做插件。当用户要新建、调试或准备上架 Obsidian 插件，或粘贴「Obsidian 插件需求单」时使用。提供 HTML 初始化和需求模板，读取用户选项，在指定测试库构建、安装、验收，支持本地自用与社区上架。普通笔记操作和单纯安装现成插件走各自的流程。
+license: MIT
 ---
 
 # zzm-ob做插件

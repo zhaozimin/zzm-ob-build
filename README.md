@@ -23,3 +23,7 @@ npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git
 AI 会打开需求表。填完后点「复制提示词」，再把需求粘贴回对话。开发与验收需要能运行命令、访问项目文件的 AI 工具，以及 Obsidian 和你指定的测试库。首次开发使用 Node.js 和 npm。
 
 Skill ID 为 `zzm-ob-plugin-builder`。
+
+## 许可证
+
+本 Skill 使用 [MIT 许可证](LICENSE)。

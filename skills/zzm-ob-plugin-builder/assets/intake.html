@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0 锁版本）与 favicon.png；读取用户逐步填写的插件名称、测试库、触发入口、显示位置、设置页、功能需求和交付方式。
-  [OUTPUT]: 输出七步向导（第 1 步同时收插件名称与测试库，名称可留空交给 AI）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill 名称的通用提示词、按网络选择 .cn/.com、带来源标记 src=ob-skill 的试课票根。
+  [OUTPUT]: 输出七步向导（第 1 步同时收插件名称与测试库，名称可留空交给 AI）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill 名称的通用提示词、按网络选择 .cn/.com、带来源标记 src=ob-skill 的「个人知识管理」试课票根。
   [POS]: Skill 的独立需求表单。SKILL.md 第 1 步用系统默认浏览器直接打开它。草稿与当前步骤存在浏览器本地。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -34,7 +34,7 @@
     .top-tools { flex: none; display: flex; align-items: center; gap: 8px; }
 
     /* 试课票根：edu 站 30 天体验课票根（trial.css）的缩小版，蓝色取自原值
-       静止：深色票身「知识管理课程」+ 浅色票根「试课」，虚线齿孔上下各一枚半圆缺口，扫光提示可点
+       静止：深色票身「个人知识管理」+ 浅色票根「试课」，虚线齿孔上下各一枚半圆缺口，扫光提示可点
        悬停＝撕票：票身沿齿孔撕下，撕口变锯齿，朝观众翻起并向左上甩出（允许越出页头）；
        票根原地被扯动一下；底层「30 天体验课 ¥9.9」常显并被票身盖住，票身移开即露出（刮刮乐）
        票身与底层同占网格第 1 格，底层尺寸天然等于票身；.half 管投影与运动，内层管缺口/锯齿遮罩
@@ -248,9 +248,9 @@
     <div class="wrap">
       <div class="brand"><img src="favicon.png" alt=""><span>zzm-ob做插件 skill 辅助填写表</span></div>
       <div class="top-tools">
-        <a class="invite" id="trial" href="https://edu.zhaozimin.com/?p=u&amp;src=ob-skill" target="_blank" rel="noopener" aria-label="试课：知识管理课程，30 天体验课 9.9 元">
+        <a class="invite" id="trial" href="https://edu.zhaozimin.com/?p=u&amp;src=ob-skill" target="_blank" rel="noopener" aria-label="试课：个人知识管理，30 天体验课 9.9 元">
           <span class="ticket-reveal" aria-hidden="true">30 天体验课<b><i>¥</i>9.9</b></span>
-          <span class="half half-main" aria-hidden="true"><span class="ticket-main"><i class="ticket-beam"></i>知识管理课程</span></span>
+          <span class="half half-main" aria-hidden="true"><span class="ticket-main"><i class="ticket-beam"></i>个人知识管理</span></span>
           <span class="half half-stub" aria-hidden="true"><span class="ticket-stub">试课</span></span>
         </a>
         <button type="button" class="zzm-btn zzm-btn--sm zzm-btn--ghost" id="fill-example">填入示例</button>

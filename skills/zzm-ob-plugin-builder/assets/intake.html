@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
-  [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0 锁版本）与 favicon.png；读取用户逐步填写的功能需求、触发入口、显示位置、可改项、插件名称、测试库和交付方式。
-  [OUTPUT]: 输出六步向导（先写功能需求，再选启动与显示位置；可改项对照需求原文只问一次；名称、测试库与交付方式收尾）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill ID、中文名与 GitHub/Gitee 安装兜底的通用提示词、按网络选择 .cn/.com、带来源标记 src=ob-skill 的「个人知识管理」试课票根。
+  [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0 锁版本）、ob-shell.css 与 ob-shell.js（共用页头、票根、输入槽）和 logo.png；读取用户逐步填写的功能需求、触发入口、显示位置、可改项、插件名称、测试库和交付方式。
+  [OUTPUT]: 输出六步向导（先写功能需求，再选启动与显示位置；可改项对照需求原文只问一次；名称、测试库与交付方式收尾）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill ID、中文名与 GitHub/Gitee 安装兜底的通用提示词、页头「个人知识管理」试课票根（由 ob-shell 提供）。
   [POS]: Skill 的独立需求表单。SKILL.md 第 1 步用系统默认浏览器直接打开它。草稿与当前步骤存在浏览器本地。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -11,81 +11,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="zzm-ob做插件 skill 辅助填写表。一步一步选好按钮位置、显示位置和需求，一键复制提示词发给 AI。">
   <title>zzm-ob做插件 skill 辅助填写表</title>
-  <link rel="icon" href="favicon.png">
+  <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="zzm.css">
+  <link rel="stylesheet" href="ob-shell.css">
   <style>
     /* ============================================================
-       本页只补布局与表单控件；颜色、光影、按钮、卡片、输入槽取自 zzm.css
+       本页只写双栏布局与表单控件；颜色、光影、按钮、卡片取自 zzm.css，页头、票根与输入槽取自 ob-shell.css
        间距与行高只取 4 的倍数
        ============================================================ */
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
     body { margin: 0; min-height: 100vh; font-size: 14px; line-height: 24px; }
-    .wrap { width: min(1080px, calc(100% - 96px)); margin-inline: auto; }
-
-    /* ============================================================
-       页头
-       ============================================================ */
-    .topbar { background: var(--zzm-surface); border-bottom: 1px solid var(--zzm-hairline); }
-    .topbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
-    .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; font-size: 16px; line-height: 24px; font-weight: 650; color: var(--zzm-ink-strong); }
-    .brand img { width: 32px; height: 32px; border-radius: 8px; flex: none; }
-    .brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .top-tools { flex: none; display: flex; align-items: center; gap: 8px; }
-
-    /* 试课票根：edu 站 30 天体验课票根（trial.css）的缩小版，蓝色取自原值
-       静止：深色票身「个人知识管理」+ 浅色票根「试课」，虚线齿孔上下各一枚半圆缺口，扫光提示可点
-       悬停＝撕票：票身沿齿孔撕下，撕口变锯齿，朝观众翻起并向左上甩出（允许越出页头）；
-       票根原地被扯动一下；底层「30 天体验课 ¥9.9」常显并被票身盖住，票身移开即露出（刮刮乐）
-       票身与底层同占网格第 1 格，底层尺寸天然等于票身；.half 管投影与运动，内层管缺口/锯齿遮罩
-       （遮罩会裁掉同一元素上的投影，故分两层） */
-    .invite { position: relative; z-index: 5; display: grid; grid-template-columns: auto auto; margin-right: 8px; border-radius: 8px;
-      text-decoration: none; white-space: nowrap; perspective: 600px; }
-    .invite:focus-visible { outline: 2px solid var(--zzm-ink); outline-offset: 4px; }
-    .half { position: relative; display: flex; grid-row: 1;
-      filter: drop-shadow(0 1px 1px rgba(10, 24, 40, .22)) drop-shadow(0 4px 10px rgba(10, 24, 40, .16));
-      transition: transform .5s cubic-bezier(.3, 1.3, .5, 1), filter .5s ease; }
-    .half-main { grid-column: 1; z-index: 2; transform-origin: right center; }
-    .half-stub { grid-column: 2; z-index: 1; transform-origin: right center; }
-    .ticket-main, .ticket-stub { display: grid; place-items: center; height: 40px; font-weight: 600; line-height: 1; }
-    .ticket-main { position: relative; overflow: hidden; padding: 0 16px; border-radius: 8px 0 0 8px; color: #FFFFFF;
-      background: linear-gradient(180deg, #7196BC 0%, #5B7EA2 48%, #466B91 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34);
-      font-family: var(--zzm-serif); font-size: 14px; letter-spacing: .08em;
-      -webkit-mask: radial-gradient(circle 5px at 100% 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 100% 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
-      mask: radial-gradient(circle 5px at 100% 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 100% 100%, transparent 97%, #000) bottom / 100% 51% no-repeat; }
-    .ticket-stub { padding: 0 14px; border-radius: 0 8px 8px 0; color: #2E4F70; background: #E5ECF3; border-left: 2px dashed rgba(53, 85, 116, .55);
-      font-size: 13px; letter-spacing: .12em;
-      -webkit-mask: radial-gradient(circle 5px at 0 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 0 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
-      mask: radial-gradient(circle 5px at 0 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 0 100%, transparent 97%, #000) bottom / 100% 51% no-repeat; }
-    .ticket-beam { position: absolute; top: -4px; bottom: -4px; left: 0; width: 32px; pointer-events: none;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .58) 50%, transparent);
-      animation: ticketBeam 5.6s cubic-bezier(.45, .05, .55, .95) infinite; }
-    @keyframes ticketBeam { 0% { transform: translateX(-48px) skewX(-20deg); } 40%, 100% { transform: translateX(160px) skewX(-20deg); } }
-    .ticket-reveal { grid-row: 1; grid-column: 1; z-index: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px;
-      border-radius: 8px 0 0 8px; background: #2E4F70; color: #FFFFFF; font-size: 12px; line-height: 1; font-weight: 600;
-      -webkit-mask: radial-gradient(circle 5px at 100% 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 100% 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
-      mask: radial-gradient(circle 5px at 100% 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 100% 100%, transparent 97%, #000) bottom / 100% 51% no-repeat; }
-    .ticket-reveal b { display: flex; align-items: baseline; font-family: "Didot", "Bodoni 72", "Playfair Display", "Times New Roman", serif; font-size: 18px; font-weight: 400; color: #E5ECF3; }
-    .ticket-reveal b i { margin-right: 1px; font-style: normal; font-size: 11px; }
-
-    /* 撕下：锯齿撕口（齿距 6px）替换齿孔与缺口 */
-    .invite:hover .ticket-main, .invite:focus-visible .ticket-main {
-      -webkit-mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% 6px;
-      mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% 6px; }
-    .invite:hover .ticket-stub, .invite:focus-visible .ticket-stub { border-left-color: transparent;
-      -webkit-mask: conic-gradient(from 45deg at left, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% 6px;
-      mask: conic-gradient(from 45deg at left, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% 6px; }
-    .invite:hover .half-main, .invite:focus-visible .half-main {
-      transform: translate(-128px, -22px) rotateZ(-14deg) rotateY(-24deg) scale(1.06);
-      filter: drop-shadow(0 6px 6px rgba(10, 24, 40, .22)) drop-shadow(0 18px 24px rgba(10, 24, 40, .28)); }
-    .invite:hover .half-stub, .invite:focus-visible .half-stub { transform: translateX(3px) rotateZ(3deg); }
-    @media (prefers-reduced-motion: reduce) {
-      .ticket-beam { animation: none; opacity: 0; }
-      .half { transition: opacity .2s ease; }
-      .invite:hover .half-main, .invite:focus-visible .half-main { transform: none; opacity: 0; }
-      .invite:hover .half-stub, .invite:focus-visible .half-stub { transform: none; }
-    }
-
     /* ============================================================
        双栏布局：左 = 示意与进度，右 = 当前步骤
        ============================================================ */
@@ -106,10 +40,6 @@
     .step h1:focus { outline: none; }
     .step > .hint { margin: 8px 0 24px; }
     .hint { color: var(--zzm-muted); font-size: 13px; line-height: 20px; }
-    .zzm-input { display: block; width: 100%; border-radius: 8px; border: 1px solid var(--zzm-hairline-strong); color: var(--zzm-ink); font: inherit; }
-    input.zzm-input { height: 36px; padding: 0 12px; }
-    textarea.zzm-input { min-height: 72px; padding: 8px 12px; line-height: 20px; resize: vertical; }
-    .zzm-v4 textarea::placeholder { color: var(--zzm-muted-3); }
     .field { margin-top: 16px; }
     .field > label, .field > .label { display: block; margin-bottom: 4px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--zzm-text-2); }
     .req { margin-left: 8px; font-family: var(--zzm-mono); font-size: 10px; letter-spacing: 1px; color: var(--zzm-muted); font-weight: 400; }
@@ -239,19 +169,14 @@
       .step:not([hidden]) { overflow: visible; }
     }
     @media (max-width: 560px) {
-      .wrap { width: calc(100% - 32px); }
-      .brand span { font-size: 14px; }
-      .top-tools .zzm-btn--ghost { padding-inline: 8px; }
-      .invite { margin-right: 0; }
       .cards.cols-3 { grid-template-columns: 1fr; }
-      .top-tools { gap: 4px; }
     }
   </style>
 </head>
 <body class="zzm-v4">
   <header class="topbar">
     <div class="wrap">
-      <div class="brand"><img src="favicon.png" alt=""><span>zzm-ob做插件 skill 辅助填写表</span></div>
+      <div class="brand"><img src="logo.png" alt=""><span>zzm-ob做插件 skill 辅助填写表</span></div>
       <div class="top-tools">
         <a class="invite" id="trial" href="https://edu.zhaozimin.com/?p=u&amp;src=ob-skill" target="_blank" rel="noopener" aria-label="试课：个人知识管理，30 天体验课 9.9 元">
           <span class="ticket-reveal" aria-hidden="true">30 天体验课<b><i>¥</i>9.9</b></span>
@@ -444,39 +369,6 @@
     const $ = (id) => document.getElementById(id);
     const labelOf = (list, value) => list.find((o) => o.value === value)?.label ?? '';
     const listOf = (values, source) => values.map((v) => labelOf(source, v)).join('、');
-
-    // ============================================================
-    //  试课入口：时区先猜 .cn/.com，再用两站测速纠正
-    //  与官网 cnHint.js 同一判定：大陆时区为主，简体中文偏好兜底
-    // ============================================================
-    const EDU = { com: 'https://edu.zhaozimin.com/', cn: 'https://edu.zhaozimin.cn/' };
-    // ?p=u = 30 天体验课页；src=ob-skill 供 edu 记录注册来源「插件 skill」
-    const TRIAL_QUERY = '?p=u&src=ob-skill';
-    const CN_TIMEZONES = new Set(['Asia/Shanghai', 'Asia/Urumqi', 'Asia/Chongqing', 'Asia/Harbin', 'PRC']);
-
-    function guessEdu() {
-      let tz = '';
-      try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
-      if (tz) return CN_TIMEZONES.has(tz) ? EDU.cn : EDU.com;
-      const langs = navigator.languages?.length ? navigator.languages : [navigator.language || ''];
-      return langs.some((l) => /^zh(?:[-_](?:cn|hans)(?:[-_].*)?)?$/i.test(l)) ? EDU.cn : EDU.com;
-    }
-
-    // 图片探测不受跨域限制；先加载成功的站点即当前网络更快的站点
-    function probe(origin, timeout = 4000) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        const timer = setTimeout(() => { img.src = ''; reject(); }, timeout);
-        img.onload = () => { clearTimeout(timer); resolve(origin); };
-        img.onerror = () => { clearTimeout(timer); reject(); };
-        img.src = `${origin}favicon.png?probe=${Date.now()}`;
-      });
-    }
-
-    function setTrial(origin) {
-      $('trial').href = origin + TRIAL_QUERY;
-      $('trial').title = `打开 ${new URL(origin).host} 的 30 天体验课`;
-    }
 
     // ============================================================
     //  步骤定义：ok 判定是否完成，miss 是未完成时的提示
@@ -694,8 +586,6 @@
     let resume = Math.min(saved?.step ?? 0, STEPS.length - 1);
     while (resume > 0 && !reachable(resume, readState())) resume -= 1;
     go(resume);
-    setTrial(guessEdu());
-    Promise.any([probe(EDU.com), probe(EDU.cn)]).then(setTrial).catch(() => {});
 
     form.addEventListener('input', () => { refresh(); save(); });
     form.addEventListener('change', () => { refresh(); save(); });
@@ -724,5 +614,6 @@
       go(0);
     });
   </script>
+  <script src="ob-shell.js"></script>
 </body>
 </html>

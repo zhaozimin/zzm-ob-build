@@ -20,7 +20,7 @@ npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git
 
 > 用 zzm-ob做插件，帮我做一个 Obsidian 插件。
 
-AI 会打开需求表。填完后点「复制提示词」，再把需求粘贴回对话。开发与验收需要能运行命令、访问项目文件的 AI 工具，以及 Obsidian 和你指定的测试库。首次开发使用 Node.js 和 npm。
+AI 会打开需求表。填完后点「复制提示词」，再把需求粘贴回对话。AI 先出一份方案报告：左边是你的原话，右边是 AI 的理解；你没提到的细节写成「AI 补充」或选择题；还写明 AI 打算怎么做。你在报告里纠正、选择后复制反馈，通常两到三轮。报告里没有要改的地方时，复制「开工」，AI 才开始写插件。开发与验收需要能运行命令、访问项目文件的 AI 工具，以及 Obsidian 和你指定的测试库。首次开发使用 Node.js 和 npm。
 
 Skill ID 为 `zzm-ob-plugin-builder`。
 

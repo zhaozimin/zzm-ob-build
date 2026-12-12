@@ -1,0 +1,563 @@
+<!doctype html>
+<!--
+  [INPUT]: 依赖页内 #plan JSON（AI 每轮只改这里）与 #audit-catalog JSON（追问维度与类型专项的唯一编号表）；同目录 zzm.css（设计系统）、ob-shell.css 与 ob-shell.js（与填写表共用的页头、票根、输入槽）和 logo.png。
+  [OUTPUT]: 提供开工前方案报告：逐句对照（可逐句纠正）、操作过程、AI 打算怎么做（可逐条纠正）与做好的标准、选择题、补充、折叠的范围/设置/自查/技术备注、复制反馈按钮。自查缺项时顶部警示且不进入开工状态。
+  [POS]: Skill 的方案报告模板。AI 把它与 zzm.css、ob-shell.css、ob-shell.js、logo.png 一起复制到插件工程 plan/，报告改名 plan-v<N>.html；替换 #plan 后先跑 scripts/check-plan.mjs，再用默认浏览器打开。
+  [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>插件方案</title>
+  <link rel="icon" href="logo.png">
+  <link rel="stylesheet" href="zzm.css">
+  <link rel="stylesheet" href="ob-shell.css">
+  <style>
+    /* ============================================================
+       本页只写报告布局；颜色、光影、按钮、卡片取自 zzm.css，页头、票根与输入槽取自 ob-shell.css
+       间距与行高只取 4 的倍数
+       ============================================================ */
+    body { margin: 0; min-height: 100vh; font-size: 15px; line-height: 26px; }
+    /* 页头冻结在窗口顶部：报告很长，滚动时始终能看到是哪份报告 */
+    .topbar { position: sticky; top: 0; z-index: 20; }
+    main { padding-block: 32px 128px; }
+    .meta { margin: 0; font: 11px/16px var(--zzm-mono); letter-spacing: 1px; color: var(--zzm-muted); }
+    h1 { margin: 8px 0 12px; font-size: 26px; line-height: 32px; font-weight: 700; color: var(--zzm-ink-strong); }
+    h2 { margin: 0 0 4px; font-size: 18px; line-height: 28px; font-weight: 650; color: var(--zzm-ink-strong); }
+    h3 { margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 650; color: var(--zzm-ink-strong); }
+    .lead { margin: 0 0 16px; font-size: 13px; line-height: 20px; color: var(--zzm-muted); }
+    .zzm-card { padding: 24px; margin-top: 16px; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; font-weight: 600; background: var(--zzm-accent-soft); color: var(--zzm-accent-ink); }
+    .badge.ok { background: var(--zzm-tier-free-bg); color: var(--zzm-ok-ink); }
+    .types { margin-left: 8px; font-size: 13px; color: var(--zzm-muted); }
+    .note { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--zzm-hairline); border-radius: 12px; background: var(--zzm-wash-1); font-size: 14px; line-height: 22px; color: var(--zzm-text-2); }
+    .note b { color: var(--zzm-ink-strong); }
+    .note ul { margin: 4px 0 0; padding-left: 20px; }
+    .note.warn { border-color: var(--zzm-accent-line); background: var(--zzm-accent-soft); color: var(--zzm-accent-ink); }
+
+    /* 可纠正的行：逐句对照与做法共用 */
+    .grid-head, .row { display: grid; grid-template-columns: 32px 1fr 1fr; gap: 0 16px; }
+    .grid-head { padding: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--zzm-muted); border-bottom: 1px solid var(--zzm-hairline-strong); }
+    .row { padding: 12px 0; border-bottom: 1px solid var(--zzm-hairline); align-items: start; color: var(--zzm-text-2); }
+    .row.single { grid-template-columns: 32px 1fr; }
+    .row .no { font: 12px/26px var(--zzm-mono); color: var(--zzm-muted-3); }
+    .said { color: var(--zzm-ink-strong); }
+    .said.none { color: var(--zzm-muted-3); font-size: 13px; }
+    .tag { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 4px; font-size: 12px; line-height: 20px; font-weight: 600; background: var(--zzm-accent-soft); color: var(--zzm-accent-ink); }
+    .fix-toggle { display: block; margin-top: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; line-height: 20px; color: var(--zzm-muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+    .fix-toggle:hover { color: var(--zzm-accent-ink); }
+    .fix { grid-column: -2; margin-top: 8px; }
+    .row.fixed { background: var(--zzm-accent-soft); margin: 0 -12px; padding-inline: 12px; border-radius: 8px; }
+    textarea.zzm-input { font-size: 14px; line-height: 20px; background: var(--zzm-input); box-shadow: var(--zzm-input-shadow); }
+    textarea.zzm-input:focus { outline: 2px solid var(--zzm-ink); outline-offset: 1px; }
+
+    /* 操作过程与做好的标准 */
+    .scene + .scene { margin-top: 20px; }
+    .steps { list-style: none; margin: 0; padding: 0; }
+    .steps li { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--zzm-hairline); color: var(--zzm-text-2); }
+    .steps li:last-child { border-bottom: 0; }
+    .who { justify-self: start; padding: 0 8px; border-radius: 6px; font-size: 12px; line-height: 24px; font-weight: 600; background: var(--zzm-chip); color: var(--zzm-text-3); }
+    .who.see { background: var(--zzm-tier-free-bg); color: var(--zzm-ok-ink); }
+    .checks { margin: 0; padding: 0; list-style: none; color: var(--zzm-text-2); }
+    .checks li { padding: 4px 0; }
+    .checks li::before { content: "☐ "; color: var(--zzm-muted); }
+    .sub { margin-top: 24px; }
+
+    /* 选择题：选中态与填写表的选项卡片一致 */
+    .q { padding: 16px 0; border-bottom: 1px solid var(--zzm-hairline); }
+    .q:last-child { border-bottom: 0; padding-bottom: 0; }
+    .q h3 { font-size: 15px; line-height: 24px; margin-bottom: 4px; }
+    .q .why { margin: 0 0 12px; font-size: 13px; line-height: 20px; color: var(--zzm-muted); }
+    .from { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--zzm-muted-3); }
+    .opts { display: grid; gap: 8px; }
+    .opt { display: flex; gap: 12px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--zzm-key-line); border-radius: 12px; background: var(--zzm-surface); cursor: pointer; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--zzm-text-3); transition: border-color .16s ease, background .16s ease; }
+    .opt:hover { border-color: var(--zzm-line-hover); }
+    .opt:has(input:checked) { border-color: var(--zzm-ink-strong); background: var(--zzm-wash-1); color: var(--zzm-ink-strong); }
+    .opt input { margin: 2px 0 0; accent-color: var(--zzm-ink-strong); }
+    .rec { margin-left: 8px; padding: 0 6px; border-radius: 4px; background: var(--zzm-tier-free-bg); color: var(--zzm-ok-ink); font-size: 12px; font-weight: 600; }
+
+    details summary { cursor: pointer; font-weight: 650; color: var(--zzm-ink-strong); }
+    .kv { margin: 12px 0 0; font-size: 14px; line-height: 22px; color: var(--zzm-text-2); }
+    .kv dt { margin-top: 12px; font-weight: 600; color: var(--zzm-ink-strong); }
+    .kv dd { margin: 0; }
+    .kv ul { margin: 0; padding-left: 20px; }
+    .kv .miss { color: var(--zzm-accent-ink); }
+
+    /* 底部操作条：常驻，随时可复制 */
+    .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: color-mix(in srgb, var(--zzm-surface) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--zzm-hairline); }
+    .bar .wrap { min-height: 68px; display: flex; align-items: center; gap: 16px; }
+    .summary { flex: 1; margin: 0; font-size: 13px; line-height: 20px; color: var(--zzm-muted); }
+    .summary b { color: var(--zzm-ink-strong); }
+    .copy.go { background: var(--zzm-ok-ink); border-color: var(--zzm-ok-ink); }
+    .manual { margin-top: 16px; font: 12px/20px var(--zzm-mono); min-height: 160px; }
+
+    @media (max-width: 720px) {
+      .zzm-card { padding: 16px; }
+      .grid-head { display: none; }
+      .row, .row.single { grid-template-columns: 24px 1fr; }
+      .row > .right, .fix { grid-column: 2; }
+      .row > .right { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--zzm-hairline); }
+      .row > .right::before { content: "AI 的理解："; color: var(--zzm-muted); font-size: 12px; }
+      .row.single > .right { margin-top: 0; padding-top: 0; border-top: 0; }
+      .row.single > .right::before { content: none; }
+      .bar .wrap { flex-wrap: wrap; padding-block: 8px; }
+    }
+  </style>
+</head>
+<body class="zzm-v4">
+  <header class="topbar">
+    <div class="wrap">
+      <div class="brand"><img src="logo.png" alt=""><span>zzm-ob做插件 skill 方案报告</span></div>
+      <div class="top-tools">
+        <a class="invite" id="trial" href="https://edu.zhaozimin.com/?p=u&amp;src=ob-skill" target="_blank" rel="noopener" aria-label="试课：个人知识管理，30 天体验课 9.9 元">
+          <span class="ticket-reveal" aria-hidden="true">30 天体验课<b><i>¥</i>9.9</b></span>
+          <span class="half half-main" aria-hidden="true"><span class="ticket-main"><i class="ticket-beam"></i>个人知识管理</span></span>
+          <span class="half half-stub" aria-hidden="true"><span class="ticket-stub">试课</span></span>
+        </a>
+      </div>
+    </div>
+  </header>
+<!--
+  ============================================================
+  #audit-catalog：追问维度 U1–U11 与九类插件专项的编号表。
+  与 references/question-method.md、references/plugin-types.md 一致，scripts/check-plan.mjs 核对。AI 不改这一块。
+  ============================================================
+-->
+<script type="application/json" id="audit-catalog">
+{
+  "universal": {
+    "U1": "触发与路径", "U2": "视图与平台", "U3": "输入", "U4": "作用范围", "U5": "输出与格式", "U6": "完成之后",
+    "U7": "时机与打扰", "U8": "真实环境与冲突", "U9": "失败、取消与撤销", "U10": "模糊说法", "U11": "设置与保存"
+  },
+  "types": {
+    "新建": { "N1": "命名", "N2": "位置", "N3": "模板", "N4": "新建之后" },
+    "编辑": { "E1": "改动范围", "E2": "撤销", "E3": "光标与滚动", "E4": "前后例子" },
+    "属性": { "M1": "属性名与类型", "M2": "已有值", "M3": "值的格式" },
+    "链接": { "L1": "链接格式", "L2": "未建的链接", "L3": "改名与移动" },
+    "面板": { "V1": "显示内容", "V2": "刷新时机", "V3": "交互", "V4": "恢复" },
+    "批量": { "B1": "预览与确认", "B2": "进度与中断", "B3": "回退", "B4": "规模" },
+    "联网": { "W1": "服务与费用", "W2": "发送的内容", "W3": "失败", "W4": "披露" },
+    "自动": { "A1": "时机", "A2": "打扰", "A3": "重复", "A4": "开关" },
+    "移动": { "P1": "入口", "P2": "界面", "P3": "能力" }
+  }
+}
+</script>
+<!--
+  ============================================================
+  #plan：AI 每轮只改这一块。字段：
+    version / date / name：第几版、日期、插件名称
+    types：插件类型，取自 #audit-catalog.types 的键，可多选
+    changes：本版相对上一版的改动（v1 为空数组）
+    pairs：逐句对照。said 为用户原话，按句拆开、一字不改；understood 为 AI 的理解，写成用户看得到的具体动作。
+           said 为 null 表示用户没提、AI 补的默认做法，页面标「AI 补充」
+    scenes：按已确认的习惯写的操作过程，who 取 you / plugin / see
+    approach：AI 打算怎么做，用用户能懂的话分步写：先做什么、怎么接住每条路径、改哪些东西、风险与取舍
+    checks：做好的标准，每条是用户能亲手验证的一件事，覆盖每条路径与每种视图
+    questions：选择题。from 写来自第几句；multi 为真可多选；rec 标推荐项；why 写为什么问
+    scope / settings / tech：会改与不会改、可改项与默认值、技术备注（折叠）
+    audit：键为 U1–U11 与所选类型的全部编号，值写落在哪一句、哪个场景、哪道题或哪步做法；不适用写「不适用：原因」
+  答过的题在下一版写进 pairs、scenes 或 approach，并从 questions 移除。
+  ============================================================
+-->
+<script type="application/json" id="plan">
+{
+  "version": 1,
+  "date": "2026-12-12",
+  "name": "项目笔记助手",
+  "types": ["新建", "属性", "链接"],
+  "changes": [],
+  "pairs": [
+    { "said": "当我用双链创建新笔记时，", "understood": "你在笔记里写下一个还不存在的双链，再打开它。Obsidian 会先建出一篇空笔记，插件接住这篇空笔记开始工作。" },
+    { "said": "弹窗让我输入笔记简介，", "understood": "新笔记打开的同时，弹出「项目简介」小窗。光标已在框里。回车确定，Shift+回车换行，Esc 取消。" },
+    { "said": "并写入笔记属性中。", "understood": "把你输入的内容写进这篇笔记的「简介」属性，类型是文本。" },
+    { "said": "同时写好创建时间、笔记类型（项目）、笔记状态（进行中）。", "understood": "一起写入「创建时间」，格式如 2026-12-12 14:30:05；「类型」= 项目；「状态」= 进行中。" },
+    { "said": null, "understood": "只对「项目」文件夹里的新笔记生效，其他文件夹新建笔记不弹窗。" },
+    { "said": null, "understood": "笔记已经有「简介」属性时保留原值，不弹窗。" },
+    { "said": null, "understood": "简介里含冒号、引号或换行时，照样能在属性面板正常显示。" }
+  ],
+  "scenes": [
+    { "title": "正常使用", "steps": [
+      { "who": "you", "text": "在今日笔记里写下 [[项目/新官网]]，打开它。" },
+      { "who": "plugin", "text": "发现「项目」文件夹多了一篇空笔记，弹出「项目简介」小窗。" },
+      { "who": "you", "text": "输入「改版公司官网」，按回车。" },
+      { "who": "see", "text": "小窗关闭，笔记顶部出现简介、创建时间、类型和状态四个属性。" }
+    ] },
+    { "title": "按了 Esc", "steps": [
+      { "who": "you", "text": "弹窗出现后按 Esc。" },
+      { "who": "see", "text": "笔记保留，不写任何属性。" }
+    ] },
+    { "title": "笔记已经存在", "steps": [
+      { "who": "you", "text": "打开一个已经建好的双链。" },
+      { "who": "see", "text": "照常打开那篇笔记，不弹窗。" }
+    ] }
+  ],
+  "approach": [
+    "不逐个拦截鼠标点击和快捷键，而是等 Obsidian 建出新笔记后接住它。这样不管你用哪种方式打开双链，流程都一样。",
+    "只认「项目」文件夹里、刚建出来、内容为空的笔记。启动 Obsidian 时已有的笔记不会被当成新笔记。",
+    "先读你库里的「模板/项目.md」，按里面已有的属性名写入，不另起名字。",
+    "做完后在测试库里，按你选的每种打开方式、每种视图各走一遍完整流程，再交给你。"
+  ],
+  "checks": [
+    "实时预览里 Cmd+点击「项目」文件夹里未建的双链，弹窗出现，填完后四个属性都写入。",
+    "光标在双链里按 Cmd+Enter，结果同上。",
+    "在「项目」文件夹外新建笔记，不弹窗。",
+    "弹窗按 Esc，笔记保留，没有新属性。",
+    "重启 Obsidian 后，已有笔记不会弹窗。"
+  ],
+  "questions": [
+    { "id": "Q1", "from": 1, "title": "你新建项目笔记，会用到哪几种方式？", "multi": true,
+      "why": "插件要在你用的每种方式上都弹窗。没选的方式不会弹窗。",
+      "options": [
+        { "key": "A", "text": "Cmd+N 快捷键" },
+        { "key": "B", "text": "命令面板「新建笔记」" },
+        { "key": "C", "text": "文件列表里右键文件夹「新建笔记」" },
+        { "key": "D", "text": "阅读视图单击双链", "rec": true },
+        { "key": "E", "text": "实时预览 Cmd+点击双链", "rec": true },
+        { "key": "F", "text": "光标放在双链里按 Cmd+Enter", "rec": true }
+      ] },
+    { "id": "Q2", "from": 1, "title": "你平时在哪种视图里写笔记、点双链？", "multi": true,
+      "why": "三种视图里点双链的方式不一样，插件要在你用的视图里都能接住。",
+      "options": [
+        { "key": "A", "text": "实时预览（默认的编辑视图）", "rec": true },
+        { "key": "B", "text": "源码模式" },
+        { "key": "C", "text": "阅读视图" }
+      ] },
+    { "id": "Q3", "from": 3, "title": "填完简介后，停在哪篇笔记？", "multi": false,
+      "why": "这决定你填完后眼前看到的是什么。",
+      "options": [
+        { "key": "A", "text": "停在新建的项目笔记", "rec": true },
+        { "key": "B", "text": "回到写双链的那篇笔记" },
+        { "key": "C", "text": "做成设置项，我自己切换" }
+      ] },
+    { "id": "Q4", "from": 3, "title": "你启用的模板插件新建时也会写属性，谁先写？", "multi": false,
+      "why": "两个插件同时写同一篇笔记，顺序不定好会互相覆盖。",
+      "options": [
+        { "key": "A", "text": "模板先写，插件只补上缺的属性", "rec": true },
+        { "key": "B", "text": "插件写全部属性，模板只管正文" }
+      ] }
+  ],
+  "scope": { "change": ["「项目」文件夹里新建笔记的属性"], "keep": ["已有笔记", "其他文件夹的笔记", "笔记正文"] },
+  "settings": [ { "item": "生效的文件夹", "default": "项目" }, { "item": "默认状态", "default": "进行中" } ],
+  "tech": [
+    "插件 ID：project-note-helper；仅桌面端（isDesktopOnly: true）；本地自用。",
+    "在 workspace.onLayoutReady 之后注册 vault 的 create 事件，避免库加载时误触发。",
+    "属性用 FileManager.processFrontMatter() 写入；设置用 loadData() / saveData() 保存。"
+  ],
+  "audit": {
+    "U1": "Q1；做法第 1 步",
+    "U2": "Q2；仅桌面端写在技术备注",
+    "U3": "第 2 句",
+    "U4": "第 5 句；会改与不会改",
+    "U5": "第 4 句、第 7 句",
+    "U6": "Q3",
+    "U7": "做法第 2 步：只在新笔记出现时运行，不在输入时运行",
+    "U8": "Q4；做法第 3 步",
+    "U9": "场景「按了 Esc」",
+    "U10": "不适用：需求里没有模糊说法",
+    "U11": "设置项两条",
+    "N1": "不适用：笔记名取自双链文字，由 Obsidian 建出",
+    "N2": "第 5 句",
+    "N3": "做法第 3 步；Q4",
+    "N4": "Q3",
+    "M1": "第 3 句；做法第 3 步",
+    "M2": "第 6 句",
+    "M3": "第 4 句、第 7 句",
+    "L1": "不适用：插件不改链接",
+    "L2": "第 1 句；做法第 1 步",
+    "L3": "不适用：插件不写链接"
+  }
+}
+</script>
+
+<main class="wrap">
+  <div>
+    <p class="meta" id="meta"></p>
+    <h1 id="name"></h1>
+    <span class="badge" id="status"></span><span class="types" id="types"></span>
+    <div class="note warn" id="audit-warn" hidden></div>
+    <div class="note" id="changes" hidden></div>
+  </div>
+
+  <section class="zzm-card">
+    <h2>逐句对照</h2>
+    <p class="lead">左边是你的原话，右边是 AI 的理解。标「AI 补充」的是你没提到、AI 按默认做法补上的细节。哪句不对，点「这句不对」写下正确的意思。</p>
+    <div class="grid-head"><span></span><span>你说的</span><span>AI 的理解</span></div>
+    <div id="pairs"></div>
+  </section>
+
+  <section class="zzm-card">
+    <h2>做好以后，你这样用</h2>
+    <p class="lead">按你的习惯写的操作过程。和你平时的操作不一致的地方，写在下面的补充里。</p>
+    <div id="scenes"></div>
+  </section>
+
+  <section class="zzm-card">
+    <h2>AI 打算怎么做</h2>
+    <p class="lead">AI 动手的做法和交付前的验证。哪步不对，点「这步不对」。</p>
+    <div id="approach"></div>
+    <div class="sub">
+      <h3>做好的标准（交付前 AI 逐条实测，你也可以照着验）</h3>
+      <ul class="checks" id="checks"></ul>
+    </div>
+  </section>
+
+  <section class="zzm-card" id="questions-box">
+    <h2>请你选一选</h2>
+    <p class="lead">你没提到、但会改变用法的细节。</p>
+    <div id="questions"></div>
+  </section>
+
+  <section class="zzm-card">
+    <h2>还有要补充的吗？</h2>
+    <p class="lead">上面没覆盖到的，都写在这里。</p>
+    <textarea class="zzm-input" id="extra" placeholder="例如：简介要求不超过 50 字。" aria-label="补充"></textarea>
+  </section>
+
+  <section class="zzm-card">
+    <details>
+      <summary>会改什么、设置项、AI 自查清单和技术备注</summary>
+      <dl class="kv" id="more"></dl>
+    </details>
+  </section>
+
+  <textarea class="zzm-input manual" id="manual" readonly hidden aria-label="反馈内容，供手动复制"></textarea>
+</main>
+
+<div class="bar">
+  <div class="wrap">
+    <p class="summary" id="summary" role="status"></p>
+    <button type="button" class="zzm-btn zzm-btn--accent copy" id="copy"></button>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  //  数据、自查目录与草稿（按插件名 + 版本存在浏览器本地）
+  // ============================================================
+  const plan = JSON.parse(document.getElementById('plan').textContent);
+  const catalog = JSON.parse(document.getElementById('audit-catalog').textContent);
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const WHO = { you: '你', plugin: '插件', see: '你看到' };
+  const types = (plan.types || []).filter((t) => catalog.types[t]);
+  const required = { ...catalog.universal };
+  types.forEach((t) => Object.assign(required, catalog.types[t]));
+  const audit = plan.audit || {};
+  const missing = Object.keys(required).filter((k) => !String(audit[k] || '').trim());
+
+  const STORE = `zzm-ob-plan:${plan.name}:v${plan.version}`;
+  const draft = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
+  const state = { fixes: draft.fixes || {}, answers: draft.answers || {}, extra: draft.extra || '' };
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+
+  // ============================================================
+  //  可纠正的行：key 形如 p3（第 3 句）、a2（做法第 2 步）
+  // ============================================================
+  function fixableRow(key, no, leftNode, rightText, toggleText) {
+    const row = el('div', leftNode ? 'row' : 'row single');
+    row.dataset.key = key;
+    row.append(el('span', 'no', String(no)));
+    if (leftNode) row.append(leftNode);
+    const right = el('div', 'right', rightText);
+    const toggle = el('button', 'fix-toggle', toggleText);
+    toggle.type = 'button';
+    right.append(toggle);
+    const fix = el('div', 'fix');
+    const ta = el('textarea', 'zzm-input');
+    ta.placeholder = '正确的应该是……';
+    ta.setAttribute('aria-label', `${toggleText}：第 ${no} 条的修改`);
+    ta.value = state.fixes[key] || '';
+    fix.append(ta);
+    fix.hidden = !ta.value;
+    toggle.addEventListener('click', () => { fix.hidden = !fix.hidden; if (!fix.hidden) ta.focus(); });
+    ta.addEventListener('input', () => {
+      if (ta.value.trim()) state.fixes[key] = ta.value.trim(); else delete state.fixes[key];
+      save(); refresh();
+    });
+    row.append(right, fix);
+    return row;
+  }
+
+  // ============================================================
+  //  渲染
+  // ============================================================
+  document.title = `${plan.name} · 方案 v${plan.version}`;
+  $('meta').textContent = `插件方案 · v${plan.version} · ${plan.date}`;
+  $('name').textContent = plan.name;
+  $('types').textContent = types.length ? `类型：${types.join('、')}` : '';
+  if ((plan.changes || []).length) {
+    const box = $('changes');
+    box.hidden = false;
+    box.append(el('b', null, `v${plan.version} 相对上一版的改动`));
+    const ul = el('ul');
+    plan.changes.forEach((c) => ul.append(el('li', null, c)));
+    box.append(ul);
+  }
+  if (missing.length) {
+    $('audit-warn').hidden = false;
+    $('audit-warn').textContent = `AI 还有 ${missing.length} 项细节没追问：${missing.map((k) => `${k} ${required[k]}`).join('、')}。复制反馈时会请 AI 补上，补齐前不能开工。`;
+  }
+
+  plan.pairs.forEach((p, i) => {
+    const said = el('div', p.said ? 'said' : 'said none', p.said || '你没提到');
+    if (!p.said) said.append(el('span', 'tag', 'AI 补充'));
+    $('pairs').append(fixableRow(`p${i}`, i + 1, said, p.understood, '这句不对'));
+  });
+
+  plan.scenes.forEach((s) => {
+    const box = el('div', 'scene');
+    box.append(el('h3', null, s.title));
+    const ol = el('ol', 'steps');
+    s.steps.forEach((st) => {
+      const li = el('li');
+      li.append(el('span', st.who === 'see' ? 'who see' : 'who', WHO[st.who] || st.who), el('span', null, st.text));
+      ol.append(li);
+    });
+    box.append(ol);
+    $('scenes').append(box);
+  });
+
+  (plan.approach || []).forEach((a, i) => $('approach').append(fixableRow(`a${i}`, i + 1, null, a, '这步不对')));
+  (plan.checks || []).forEach((c) => $('checks').append(el('li', null, c)));
+
+  $('questions-box').hidden = !plan.questions.length;
+  plan.questions.forEach((q) => {
+    const box = el('div', 'q');
+    const h = el('h3', null, `${q.id}　${q.title}${q.multi ? '（可多选）' : ''}`);
+    if (q.from) h.append(el('span', 'from', `来自第 ${q.from} 句`));
+    box.append(h);
+    if (q.why) box.append(el('p', 'why', q.why));
+    const opts = el('div', 'opts');
+    q.options.forEach((o) => {
+      const label = el('label', 'opt');
+      const input = el('input');
+      input.type = q.multi ? 'checkbox' : 'radio';
+      input.name = q.id;
+      input.value = o.key;
+      input.checked = (state.answers[q.id] || []).includes(o.key);
+      input.addEventListener('change', () => {
+        const keys = [...document.querySelectorAll(`input[name="${q.id}"]:checked`)].map((x) => x.value);
+        if (keys.length) state.answers[q.id] = keys; else delete state.answers[q.id];
+        save(); refresh();
+      });
+      const text = el('span', null, `${o.key}. ${o.text}`);
+      if (o.rec) text.append(el('span', 'rec', '推荐'));
+      label.append(input, text);
+      opts.append(label);
+    });
+    box.append(opts);
+    $('questions').append(box);
+  });
+
+  $('extra').value = state.extra;
+  $('extra').addEventListener('input', (e) => { state.extra = e.target.value.trim(); save(); refresh(); });
+
+  const addKV = (title, items) => {
+    if (!items || !items.length) return;
+    $('more').append(el('dt', null, title));
+    const dd = el('dd');
+    const ul = el('ul');
+    items.forEach((t) => {
+      const li = typeof t === 'string' ? el('li', null, t) : t;
+      ul.append(li);
+    });
+    dd.append(ul);
+    $('more').append(dd);
+  };
+  addKV('会改', plan.scope?.change);
+  addKV('不会改', plan.scope?.keep);
+  addKV('设置项（默认值）', (plan.settings || []).map((s) => `${s.item}：${s.default}`));
+  addKV('AI 自查清单', Object.entries(required).map(([k, name]) => {
+    const v = String(audit[k] || '').trim();
+    return el('li', v ? null : 'miss', `${k} ${name}：${v || '没追问'}`);
+  }));
+  addKV('技术备注', plan.tech);
+
+  // ============================================================
+  //  反馈：有纠正、补充、选择题或自查缺项 → 反馈，AI 出下一版；全无 → 开工指令
+  // ============================================================
+  const unanswered = () => plan.questions.filter((q) => !(state.answers[q.id] || []).length);
+  const fixCount = () => Object.keys(state.fixes).length;
+  const untouched = () => !fixCount() && !state.extra && !plan.questions.length && !missing.length;
+
+  function feedback() {
+    if (untouched()) return `${plan.name} 方案 v${plan.version}：无修改，开工。`;
+    const lines = [`${plan.name} 方案 v${plan.version} 反馈`];
+    const fixes = Object.entries(state.fixes);
+    const pairFixes = fixes.filter(([k]) => k[0] === 'p');
+    const approachFixes = fixes.filter(([k]) => k[0] === 'a');
+    if (pairFixes.length) {
+      lines.push('', '逐句纠正：');
+      pairFixes.forEach(([k, t]) => {
+        const i = +k.slice(1);
+        const p = plan.pairs[i];
+        lines.push(`第 ${i + 1} 句「${p.said || '（AI 补充）'}」`, `  AI 理解：${p.understood}`, `  应为：${t}`);
+      });
+    }
+    if (approachFixes.length) {
+      lines.push('', '做法纠正：');
+      approachFixes.forEach(([k, t]) => {
+        const i = +k.slice(1);
+        lines.push(`做法第 ${i + 1} 步：${plan.approach[i]}`, `  应为：${t}`);
+      });
+    }
+    if (plan.questions.length) {
+      lines.push('', '选择题：');
+      plan.questions.forEach((q) => {
+        const keys = state.answers[q.id] || [];
+        const texts = keys.map((k) => q.options.find((o) => o.key === k).text);
+        lines.push(`${q.id} ${q.title}：${keys.join('、')}（${texts.join('；')}）`);
+      });
+    }
+    if (state.extra) lines.push('', '补充：', state.extra);
+    if (missing.length) lines.push('', `自查缺项：${missing.map((k) => `${k} ${required[k]}`).join('、')}，请按 references/question-method.md 与 references/plugin-types.md 补上。`);
+    lines.push('', '请据此出下一版方案。');
+    return lines.join('\n');
+  }
+
+  function refresh() {
+    const left = unanswered().length;
+    const go = untouched();
+    $('status').textContent = go
+      ? '没有待选的题 · 可以开工'
+      : `待你确认${left ? ` · 还有 ${left} 道题没选` : ''}${missing.length ? ` · AI 自查缺 ${missing.length} 项` : ''}`;
+    $('status').className = go ? 'badge ok' : 'badge';
+    $('copy').textContent = go ? '无修改，复制「开工」' : '复制反馈';
+    $('copy').classList.toggle('go', go);
+    const parts = [];
+    if (fixCount()) parts.push(`纠正 <b>${fixCount()}</b> 处`);
+    if (plan.questions.length) parts.push(`选择题 <b>${plan.questions.length - left}/${plan.questions.length}</b>`);
+    if (state.extra) parts.push('有补充');
+    $('summary').innerHTML = go
+      ? '每句理解和每步做法都对、也没有补充时，复制后粘贴给 AI，AI 正式开工。'
+      : `${parts.join(' · ') || '还没有修改'}。复制后粘贴给 AI，AI 会出下一版。`;
+    document.querySelectorAll('.row').forEach((row) => row.classList.toggle('fixed', Boolean(state.fixes[row.dataset.key])));
+  }
+
+  $('copy').addEventListener('click', async () => {
+    const left = unanswered();
+    if (left.length) { $('summary').textContent = `还有 ${left.map((q) => q.id).join('、')} 没选。选完再复制。`; return; }
+    const text = feedback();
+    try {
+      await navigator.clipboard.writeText(text);
+      $('summary').textContent = '已复制。回到 AI 对话框粘贴即可。';
+    } catch {
+      const m = $('manual');
+      m.value = text;
+      m.hidden = false;
+      m.select();
+      $('summary').textContent = '浏览器拦截了剪贴板。下方文字已选中，请按 ⌘/Ctrl+C。';
+    }
+  });
+
+  refresh();
+</script>
+<script src="ob-shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+/*
+  [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0）的颜色、光影与字体变量；页面 body 带 zzm-v4 类。
+  [OUTPUT]: 提供页面外壳：.wrap 版心、.topbar 页头、.brand 品牌区（logo.png + 标题）、.top-tools 工具区、.invite 试课票根、.zzm-input 输入槽。
+  [POS]: intake.html 与 plan-report.html 共用的外壳样式，保证两页页头一致。页面自身布局写在各页 <style> 里。
+  [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+*/
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* ============================================================
+   版心与页头
+   ============================================================ */
+.wrap { width: min(1080px, calc(100% - 96px)); margin-inline: auto; }
+
+.topbar { background: var(--zzm-surface); border-bottom: 1px solid var(--zzm-hairline); }
+.topbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; font-size: 16px; line-height: 24px; font-weight: 650; color: var(--zzm-ink-strong); }
+.brand img { width: 32px; height: 32px; border-radius: 8px; flex: none; }
+.brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-tools { flex: none; display: flex; align-items: center; gap: 8px; }
+
+/* 试课票根：edu 站 30 天体验课票根（trial.css）的缩小版，蓝色取自原值
+   静止：深色票身「个人知识管理」+ 浅色票根「试课」，虚线齿孔上下各一枚半圆缺口，扫光提示可点
+   悬停＝撕票：票身沿齿孔撕下，撕口变锯齿，朝观众翻起并向左上甩出（允许越出页头）；
+   票根原地被扯动一下；底层「30 天体验课 ¥9.9」常显并被票身盖住，票身移开即露出（刮刮乐）
+   票身与底层同占网格第 1 格，底层尺寸天然等于票身；.half 管投影与运动，内层管缺口/锯齿遮罩
+   （遮罩会裁掉同一元素上的投影，故分两层） */
+.invite { position: relative; z-index: 5; display: grid; grid-template-columns: auto auto; margin-right: 8px; border-radius: 8px;
+  text-decoration: none; white-space: nowrap; perspective: 600px; }
+.invite:focus-visible { outline: 2px solid var(--zzm-ink); outline-offset: 4px; }
+.half { position: relative; display: flex; grid-row: 1;
+  filter: drop-shadow(0 1px 1px rgba(10, 24, 40, .22)) drop-shadow(0 4px 10px rgba(10, 24, 40, .16));
+  transition: transform .5s cubic-bezier(.3, 1.3, .5, 1), filter .5s ease; }
+.half-main { grid-column: 1; z-index: 2; transform-origin: right center; }
+.half-stub { grid-column: 2; z-index: 1; transform-origin: right center; }
+.ticket-main, .ticket-stub { display: grid; place-items: center; height: 40px; font-weight: 600; line-height: 1; }
+.ticket-main { position: relative; overflow: hidden; padding: 0 16px; border-radius: 8px 0 0 8px; color: #FFFFFF;
+  background: linear-gradient(180deg, #7196BC 0%, #5B7EA2 48%, #466B91 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34);
+  font-family: var(--zzm-serif); font-size: 14px; letter-spacing: .08em;
+  -webkit-mask: radial-gradient(circle 5px at 100% 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 100% 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 5px at 100% 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 100% 100%, transparent 97%, #000) bottom / 100% 51% no-repeat; }
+.ticket-stub { padding: 0 14px; border-radius: 0 8px 8px 0; color: #2E4F70; background: #E5ECF3; border-left: 2px dashed rgba(53, 85, 116, .55);
+  font-size: 13px; letter-spacing: .12em;
+  -webkit-mask: radial-gradient(circle 5px at 0 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 0 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 5px at 0 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 0 100%, transparent 97%, #000) bottom / 100% 51% no-repeat; }
+.ticket-beam { position: absolute; top: -4px; bottom: -4px; left: 0; width: 32px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .58) 50%, transparent);
+  animation: ticketBeam 5.6s cubic-bezier(.45, .05, .55, .95) infinite; }
+@keyframes ticketBeam { 0% { transform: translateX(-48px) skewX(-20deg); } 40%, 100% { transform: translateX(160px) skewX(-20deg); } }
+.ticket-reveal { grid-row: 1; grid-column: 1; z-index: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px;
+  border-radius: 8px 0 0 8px; background: #2E4F70; color: #FFFFFF; font-size: 12px; line-height: 1; font-weight: 600;
+  -webkit-mask: radial-gradient(circle 5px at 100% 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 100% 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 5px at 100% 0, transparent 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 100% 100%, transparent 97%, #000) bottom / 100% 51% no-repeat; }
+.ticket-reveal b { display: flex; align-items: baseline; font-family: "Didot", "Bodoni 72", "Playfair Display", "Times New Roman", serif; font-size: 18px; font-weight: 400; color: #E5ECF3; }
+.ticket-reveal b i { margin-right: 1px; font-style: normal; font-size: 11px; }
+
+/* 撕下：锯齿撕口（齿距 6px）替换齿孔与缺口 */
+.invite:hover .ticket-main, .invite:focus-visible .ticket-main {
+  -webkit-mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% 6px;
+  mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% 6px; }
+.invite:hover .ticket-stub, .invite:focus-visible .ticket-stub { border-left-color: transparent;
+  -webkit-mask: conic-gradient(from 45deg at left, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% 6px;
+  mask: conic-gradient(from 45deg at left, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% 6px; }
+.invite:hover .half-main, .invite:focus-visible .half-main {
+  transform: translate(-128px, -22px) rotateZ(-14deg) rotateY(-24deg) scale(1.06);
+  filter: drop-shadow(0 6px 6px rgba(10, 24, 40, .22)) drop-shadow(0 18px 24px rgba(10, 24, 40, .28)); }
+.invite:hover .half-stub, .invite:focus-visible .half-stub { transform: translateX(3px) rotateZ(3deg); }
+@media (prefers-reduced-motion: reduce) {
+  .ticket-beam { animation: none; opacity: 0; }
+  .half { transition: opacity .2s ease; }
+  .invite:hover .half-main, .invite:focus-visible .half-main { transform: none; opacity: 0; }
+  .invite:hover .half-stub, .invite:focus-visible .half-stub { transform: none; }
+}
+
+
+/* ============================================================
+   输入槽
+   ============================================================ */
+.zzm-input { display: block; width: 100%; border-radius: 8px; border: 1px solid var(--zzm-hairline-strong); color: var(--zzm-ink); font: inherit; }
+input.zzm-input { height: 36px; padding: 0 12px; }
+textarea.zzm-input { min-height: 72px; padding: 8px 12px; line-height: 20px; resize: vertical; }
+.zzm-v4 textarea::placeholder { color: var(--zzm-muted-3); }
+
+@media (max-width: 560px) {
+  .wrap { width: calc(100% - 32px); }
+  .brand span { font-size: 14px; }
+  .top-tools .zzm-btn--ghost { padding-inline: 8px; }
+  .invite { margin-right: 0; }
+  .top-tools { gap: 4px; }
+}

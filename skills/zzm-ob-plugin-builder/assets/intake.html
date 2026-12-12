@@ -338,16 +338,17 @@
     const MODES = [{ value: 'template', label: '按问题填' }, { value: 'free', label: '自由描述' }];
     // ============================================================
     //  调用区：Skill ID + 中文名，不加 / 或 $，各家 AI 工具通用
-    //  未安装时给出 GitHub 与 Gitee 两个源；-y 跳过确认，-a 指定装给哪个工具
+    //  未安装时给出 GitHub 与 Gitee 两个源；-g 装到用户目录 ~/.agents/skills，各工具共用；-y 跳过确认
     //  装好后当前会话未必已加载新 Skill，故要求直接读 SKILL.md
     // ============================================================
     const SKILL_ID = 'zzm-ob-plugin-builder';
     const SKILL_NAME = 'zzm-ob做插件';
     const INVOKE_LINES = [
       `请使用 ${SKILL_ID}（${SKILL_NAME}）这个 Skill，按下方需求制作插件，并在指定测试库验证。`,
-      `如果你还没有这个 Skill，先安装再继续：执行 npx skills add zhaozimin/zzm-ob-build -a <你的工具 ID，例如 claude-code、codex> -y；`
-        + `GitHub 连不上时改用 npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git -a <同上> -y。`
-        + `装好后读取 ${SKILL_ID}/SKILL.md，按其中的说明执行。`,
+      `如果你还没有这个 Skill，先安装再继续：执行 npx skills add zhaozimin/zzm-ob-build -g -y；`
+        + `GitHub 连不上时改用 npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y。`
+        + `装到用户目录 ~/.agents/skills，让所有 AI 工具共用，不要装进当前项目，也不要只装给某一个工具。`
+        + `装好后读取 ~/.agents/skills/${SKILL_ID}/SKILL.md，按其中的说明执行。`,
     ];
     const DEFAULTS = { mode: 'template' };
     const ROUTES = [

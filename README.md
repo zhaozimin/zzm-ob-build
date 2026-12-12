@@ -4,17 +4,39 @@
 
 ## 安装
 
-```bash
-npx skills add zhaozimin/zzm-ob-build
+### 让 AI 帮你安装
+
+复制这段话，发给任意一个 AI 工具：
+
+```text
+请帮我安装「zzm-ob做插件」这个 Skill，它能把我的需求做成 Obsidian 插件。
+
+1. 执行：npx skills add zhaozimin/zzm-ob-build -g -y
+   GitHub 连不上时改用：npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y
+2. 必须装到用户目录 ~/.agents/skills，让我电脑上的所有 AI 工具共用。不要装进当前项目文件夹，也不要只装给你自己。
+3. 装好后确认 ~/.agents/skills/zzm-ob-plugin-builder/SKILL.md 存在。如果你只读取自己的 Skill 目录，就在那里建一个指向它的链接，不要复制第二份。
+4. 完成后告诉我装在哪里，然后读取这个 SKILL.md，打开需求填写表，让我开始填写。
 ```
 
-从 Gitee 安装时使用同一款 Skill。
+### 自己用命令安装
 
 ```bash
-npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git
+npx skills add zhaozimin/zzm-ob-build -g -y
 ```
 
-安装时选择你正在使用的 AI 工具。只安装到当前项目可沿用默认选项。
+GitHub 连不上时，从 Gitee 安装同一款 Skill。
+
+```bash
+npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y
+```
+
+`-g` 表示装到用户目录 `~/.agents/skills`。装一次，这台电脑上的 AI 工具共用同一份。不加 `-g` 会装进当前项目，换个项目就用不了。
+
+Codex、Cursor、OpenCode 等工具直接读取 `~/.agents/skills`。Claude Code、Hermes 等工具读取自己的目录，需要一个指向 `~/.agents/skills` 的链接。某个工具没有识别到这款 Skill 时，保留 `universal`，把它的 ID 加在后面：
+
+```bash
+npx skills add zhaozimin/zzm-ob-build -g -a universal claude-code hermes-agent -y
+```
 
 ## 使用
 

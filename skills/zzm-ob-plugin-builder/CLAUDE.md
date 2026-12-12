@@ -13,8 +13,9 @@
 - `references/vault-testing.md` — 从核对测试库到运行、取证和回退。
 - `references/question-method.md` — 逐句追问法。U1–U11 通用维度，每项写明追问什么、默认做法和例子；规定细节只有三种去处。
 - `references/plugin-types.md` — 九类插件的判断依据与专项问题，按插件做的动作多选。
+- `references/settings-page.md` — 设置页排法。按功能数与行数判断分不分标签页，附标签页的实现代码、样式与验收步骤。
 - `references/user-habits.md` — 常见动作的全部路径。U1 据此列多选题。
-- `scripts/check-plan.mjs` — 方案报告门禁。无参数时核对编号表与两份参考文档一致；带报告路径时核对数据完整、自查齐全与外壳文件同版本，并把同目录上一版的 `#plan` 嵌入报告。
+- `scripts/check-plan.mjs` — 方案报告门禁。无参数时核对编号表与两份参考文档一致；带报告路径时核对数据完整、自查齐全、设置页分不分标签页有结论与外壳文件同版本，并把同目录上一版的 `#plan` 嵌入报告。
 - `references/community-release.md` — 社区目录规则、提交前核对与审核状态。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

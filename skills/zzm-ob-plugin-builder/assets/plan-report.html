@@ -161,7 +161,7 @@
     approach：AI 打算怎么做，用用户能懂的话分步写：先做什么、怎么接住每条路径、改哪些东西、风险与取舍
     checks：做好的标准，每条是用户能亲手验证的一件事，覆盖每条路径与每种视图
     questions：选择题。from 写来自第几句；multi 为真可多选；rec 标推荐项；why 写为什么问
-    scope / settings / tech：会改与不会改、可改项与默认值、技术备注（折叠）
+    scope / settings / tech：会改与不会改、可改项与默认值、技术备注（折叠）。设置页分标签页时，settings 每项加 tab 写标签名；判断方法见 references/settings-page.md
     audit：键为 U1–U11 与所选类型的全部编号，值写落在哪一句、哪个场景、哪道题或哪步做法；不适用写「不适用：原因」
   答过的题在下一版写进 pairs、scenes 或 approach，并从 questions 移除。
   ============================================================
@@ -261,7 +261,7 @@
     "U8": "Q4；做法第 3 步",
     "U9": "场景「按了 Esc」",
     "U10": "不适用：需求里没有模糊说法",
-    "U11": "设置项两条",
+    "U11": "设置项两条；不分标签页：只有两项，一屏放得下",
     "N1": "不适用：笔记名取自双链文字，由 Obsidian 建出",
     "N2": "第 5 句",
     "N3": "做法第 3 步；Q4",
@@ -604,7 +604,7 @@
   // 折叠区内有改动时，在折叠标题上写明处数，以免漏看
   const beforeMore = markCount;
   const compareKV = (title, olds, news) => addKV(title, compare(olds || [], news || []).map((row) => marked('li', null, row)));
-  const settingText = (s) => `${s.item}：${s.default}`;
+  const settingText = (s) => `${s.tab ? `「${s.tab}」标签页 · ` : ''}${s.item}：${s.default}`;
   compareKV('会改', prev?.scope?.change, plan.scope?.change);
   compareKV('不会改', prev?.scope?.keep, plan.scope?.keep);
   compareKV('设置项（默认值）', prev?.settings?.map(settingText), plan.settings?.map(settingText));

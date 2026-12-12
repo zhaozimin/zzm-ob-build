@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
   [INPUT]: 依赖同 Skill 的 assets/plan-report.html（#audit-catalog）、references/question-method.md、references/plugin-types.md；可选参数为一份方案报告路径。
-  [OUTPUT]: 无参数时核对编号表与两份参考文档一致、两页都引用共用外壳；带参数时核对方案报告的 #plan 数据完整、自查齐全、编号表未被改动、外壳文件与 Skill 同版本，并把同目录上一版的 #plan 嵌入报告的 #prev，供页面对比标红。发现问题时逐条列出并以退出码 1 结束。
+  [OUTPUT]: 无参数时核对编号表与两份参考文档一致、两页都引用共用外壳；带参数时核对方案报告的 #plan 数据完整、自查齐全、设置页分不分标签页有结论、编号表未被改动、外壳文件与 Skill 同版本，并把同目录上一版的 #plan 嵌入报告的 #prev，供页面对比标红。发现问题时逐条列出并以退出码 1 结束。
   [POS]: Skill 的方案报告门禁。SKILL.md 第 2 节要求打开报告前先跑它；改动清单编号后也跑它。只用 Node 内置模块。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 */
@@ -135,6 +135,8 @@ function checkPlan(file) {
     if (q.from != null && !(Number.isInteger(q.from) && q.from >= 1 && q.from <= pairs.length)) fail(`${q.id} 的 from 不是有效的句子编号`);
   });
 
+  checkSettings(plan, pairs);
+
   const required = { ...catalog.universal };
   types.forEach((t) => Object.assign(required, catalog.types[t] || {}));
   const audit = plan.audit || {};
@@ -146,6 +148,25 @@ function checkPlan(file) {
     for (const m of v.matchAll(/第 ?(\d+) ?句/g)) if (+m[1] > pairs.length) fail(`${k} 引用的第 ${m[1]} 句不存在`);
   }
   Object.keys(audit).filter((k) => !required[k]).forEach((k) => fail(`audit 里的 ${k} 不属于所选类型，删掉或补上对应类型`));
+}
+
+// ============================================================
+//  设置页：分不分标签页必须有结论，规则见 references/settings-page.md
+// ============================================================
+const MAX_TABS = 6;
+function checkSettings(plan, pairs) {
+  const settings = plan.settings || [];
+  if (!settings.length) return;
+  const named = settings.filter((s) => typeof s.tab === 'string' && s.tab.trim());
+  if (!named.length) {
+    if (!/不分标签页[：:].{2,}/.test(String(plan.audit?.U11 || ''))) fail('设置页没有判断要不要分标签页：要分就给 settings 每项写 tab；不分就在 U11 写「不分标签页：原因」');
+    return;
+  }
+  settings.filter((s) => !named.includes(s)).forEach((s) => fail(`设置项「${s.item}」没写 tab：分标签页时每项都要写属于哪一页`));
+  const tabs = new Set(named.map((s) => s.tab.trim()));
+  if (tabs.size === 1) fail('只有一个标签页，等于没分：去掉 tab，或按功能分开');
+  if (tabs.size > MAX_TABS) fail(`标签页有 ${tabs.size} 个，最多 ${MAX_TABS} 个：合并相近的功能`);
+  if (!pairs.some((p) => /标签页/.test(p.understood || '') && [...tabs].every((t) => p.understood.includes(t)))) fail('pairs 里要有一句写明设置页分哪几个标签页、每页放什么，让用户可以纠正');
 }
 
 // ============================================================

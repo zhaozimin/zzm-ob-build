@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
-  [INPUT]: 依赖页内 #plan JSON（AI 每轮只改这里）与 #audit-catalog JSON（追问维度与类型专项的唯一编号表）；同目录 zzm.css（设计系统）、ob-shell.css 与 ob-shell.js（与填写表共用的页头、票根、输入槽）和 logo.png。
-  [OUTPUT]: 提供开工前方案报告：逐句对照（可逐句纠正）、操作过程、AI 打算怎么做（可逐条纠正）与做好的标准、选择题、补充、折叠的范围/设置/自查/技术备注、复制反馈按钮。自查缺项时顶部警示且不进入开工状态。
+  [INPUT]: 依赖页内 #plan JSON（AI 每轮只改这里）、#prev JSON（上一版的 #plan，由 scripts/check-plan.mjs 嵌入）与 #audit-catalog JSON（追问维度与类型专项的唯一编号表）；同目录 zzm.css（设计系统）、ob-shell.css 与 ob-shell.js（与填写表共用的页头、票根、输入槽）和 logo.png。
+  [OUTPUT]: 提供开工前方案报告：逐句对照（可逐句纠正）、操作过程、AI 打算怎么做（可逐条纠正）与做好的标准、选择题、补充、折叠的范围/设置/自查/技术备注、复制反馈按钮。v2 起与上一版逐条对比，在原位置标红改过的字并写明原来的内容，版式不变。自查缺项时顶部警示且不进入开工状态。
   [POS]: Skill 的方案报告模板。AI 把它与 zzm.css、ob-shell.css、ob-shell.js、logo.png 一起复制到插件工程 plan/，报告改名 plan-v<N>.html；替换 #plan 后先跑 scripts/check-plan.mjs，再用默认浏览器打开。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -51,6 +51,12 @@
     .row.fixed { background: var(--zzm-accent-soft); margin: 0 -12px; padding-inline: 12px; border-radius: 8px; }
     textarea.zzm-input { font-size: 14px; line-height: 20px; background: var(--zzm-input); box-shadow: var(--zzm-input-shadow); }
     textarea.zzm-input:focus { outline: 2px solid var(--zzm-ink); outline-offset: 1px; }
+
+    /* 版本改动：在原位置标注，不改变版式 */
+    .new { color: var(--zzm-accent-ink); font-weight: 600; }
+    .gone { text-decoration: line-through; color: var(--zzm-muted); }
+    .mark { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 4px; font-size: 12px; line-height: 20px; font-weight: 600; background: var(--zzm-accent); color: var(--zzm-on-ink); white-space: nowrap; }
+    .was { display: block; margin: 4px 0 0; font-size: 13px; line-height: 20px; font-weight: 400; color: var(--zzm-muted); }
 
     /* 操作过程与做好的标准 */
     .scene + .scene { margin-top: 20px; }
@@ -148,7 +154,7 @@
   #plan：AI 每轮只改这一块。字段：
     version / date / name：第几版、日期、插件名称
     types：插件类型，取自 #audit-catalog.types 的键，可多选
-    changes：本版相对上一版的改动（v1 为空数组）
+    changes：本版相对上一版的主要改动（v1 为空数组）。逐处改动由页面与上一版对比后在原位标注
     pairs：逐句对照。said 为用户原话，按句拆开、一字不改；understood 为 AI 的理解，写成用户看得到的具体动作。
            said 为 null 表示用户没提、AI 补的默认做法，页面标「AI 补充」
     scenes：按已确认的习惯写的操作过程，who 取 you / plugin / see
@@ -270,6 +276,9 @@
 }
 </script>
 
+<!-- #prev：上一版的 #plan，由 scripts/check-plan.mjs 从同目录 plan-v<N-1>.html 嵌入，v1 为 null。AI 不改这一块。 -->
+<script type="application/json" id="prev">null</script>
+
 <main class="wrap">
   <div>
     <p class="meta" id="meta"></p>
@@ -357,14 +366,112 @@
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
 
   // ============================================================
+  //  版本对比：#prev（上一版的 #plan，由 check-plan.mjs 嵌入）⇔ #plan
+  //  改动由页面算出，不取自 AI 的申报。条目会增删换位，故按内容配对，不按编号配对
+  // ============================================================
+  const prev = JSON.parse(document.getElementById('prev').textContent);
+  const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('zh', { granularity: 'word' }) : null;
+  const words = (s) => (segmenter ? [...segmenter.segment(s)].map((x) => x.segment) : [...s]);
+  const SAME_ITEM = 0.35; // 两条文字的相似度达到此值，视为同一条被改写；低于此值视为删旧增新
+  const REWRITTEN = 0.4;  // 保留下来的字不足此比例，视为整条重写
+  const ISLAND = 2;       // 两处改动之间不超过此字数的相同文字，并入改动
+
+  function similarity(a, b) {
+    const grams = (s) => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+    const ga = grams(a);
+    let hit = 0;
+    grams(b).forEach((n, g) => { hit += Math.min(n, ga.get(g) || 0); });
+    return (2 * hit) / Math.max(1, a.length + b.length - 2);
+  }
+
+  // 配对顺序：全文相同 → 同一标识（原话、场景名、设置项）→ 相似度从高到低
+  function align(olds = [], news = [], textOf = (x) => x, idOf = () => null) {
+    const usedOld = new Set();
+    const match = new Array(news.length).fill(-1);
+    const pick = (test) => news.forEach((n, i) => {
+      if (match[i] >= 0) return;
+      const j = olds.findIndex((o, k) => !usedOld.has(k) && test(o, n));
+      if (j >= 0) { match[i] = j; usedOld.add(j); }
+    });
+    pick((o, n) => textOf(o) === textOf(n) && idOf(o) === idOf(n));
+    pick((o, n) => idOf(n) && idOf(o) === idOf(n));
+    pick((o, n) => textOf(o) === textOf(n));
+    const scored = [];
+    news.forEach((n, i) => { if (match[i] < 0) olds.forEach((o, j) => { if (!usedOld.has(j)) scored.push([similarity(textOf(o), textOf(n)), i, j]); }); });
+    scored.sort((a, b) => b[0] - a[0]).forEach(([score, i, j]) => {
+      if (score >= SAME_ITEM && match[i] < 0 && !usedOld.has(j)) { match[i] = j; usedOld.add(j); }
+    });
+    const kept = match.filter((j) => j >= 0);
+    return {
+      rows: news.map((n, i) => {
+        const old = match[i] >= 0 ? olds[match[i]] : null;
+        return { now: n, old, kind: old == null ? 'added' : textOf(old) === textOf(n) ? 'same' : 'changed' };
+      }),
+      removed: olds.map((o, j) => [o, j]).filter(([, j]) => !usedOld.has(j)),
+      moved: kept.some((j, i) => i && j < kept[i - 1]),
+    };
+  }
+
+  // 按词求最长公共子序列，返回旧文与新文各自的 [文字, 是否改动] 片段
+  function diff(a, b) {
+    const x = words(a), y = words(b);
+    const L = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const was = [], now = [];
+    const push = (list, t, hit) => { const last = list[list.length - 1]; if (last && last[1] === hit) last[0] += t; else list.push([t, hit]); };
+    let i = 0, j = 0;
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { push(was, x[i++], false); push(now, y[j++], false); }
+      else if (j >= y.length || (i < x.length && L[i + 1][j] >= L[i][j + 1])) push(was, x[i++], true);
+      else push(now, y[j++], true);
+    }
+    // 大半重写时整条标红；夹在两处改动之间的零碎相同字并入改动，避免红黑相间难以阅读
+    const kept = now.reduce((n, [t, hit]) => n + (hit ? 0 : t.length), 0);
+    if (kept < b.length * REWRITTEN) return { was: [[a, true]], now: [[b, true]] };
+    const smooth = (list) => list.map(([t, hit], k) => [t, hit || (k > 0 && k < list.length - 1 && t.length <= ISLAND)]);
+    return { was: smooth(was), now: smooth(now) };
+  }
+
+  // ============================================================
+  //  原位标注：版式与第一版相同，只给改过的条目加红字、标记和一行「原来」
+  //  删掉的条目留在原来的位置，整条划掉
+  // ============================================================
+  const KIND = { added: '新增', changed: '已改', removed: '已删' };
+  let markCount = 0;
+  const paint = (node, segs, cls) => { segs.forEach(([t, hit]) => node.append(hit ? el('span', cls, t) : t)); return node; };
+  function marked(tag, cls, row, textOf = (x) => x) {
+    const node = el(tag, cls);
+    if (!prev || row.kind === 'same') { node.append(textOf(row.now)); return node; }
+    markCount++;
+    const d = row.kind === 'changed' ? diff(textOf(row.old), textOf(row.now)) : null;
+    if (row.kind === 'removed') node.append(el('span', 'gone', textOf(row.old)));
+    else paint(node, d ? d.now : [[textOf(row.now), true]], 'new');
+    node.append(el('span', 'mark', KIND[row.kind]));
+    if (d) node.append(paint(el('span', 'was', '原来：'), d.was, 'gone'));
+    return node;
+  }
+  // 与上一版配对，并把删掉的条目插回它原来的前一条之后；no 为本版序号，删掉的条目没有序号
+  function compare(olds, news, textOf, idOf) {
+    const { rows, removed, moved } = align(prev ? olds : news, news, textOf, idOf);
+    const list = rows.map((row, i) => ({ ...row, no: i + 1 }));
+    removed.forEach(([old, j]) => {
+      const before = j ? list.findIndex((row) => row.old === olds[j - 1]) : -1;
+      list.splice(before + 1, 0, { now: null, old, kind: 'removed', no: null });
+    });
+    if (moved) list.moved = true;
+    return list;
+  }
+  const orderNote = (list) => (list.moved ? [el('p', 'was', '先后顺序和上一版不同。')] : []);
+
+  // ============================================================
   //  可纠正的行：key 形如 p3（第 3 句）、a2（做法第 2 步）
   // ============================================================
-  function fixableRow(key, no, leftNode, rightText, toggleText) {
+  function fixableRow(key, no, leftNode, right, toggleText) {
     const row = el('div', leftNode ? 'row' : 'row single');
     row.dataset.key = key;
-    row.append(el('span', 'no', String(no)));
+    row.append(el('span', 'no', no ? String(no) : ''));
     if (leftNode) row.append(leftNode);
-    const right = el('div', 'right', rightText);
+    if (!no) { row.append(right); return row; } // 已删的条目只展示，不能纠正
     const toggle = el('button', 'fix-toggle', toggleText);
     toggle.type = 'button';
     right.append(toggle);
@@ -404,37 +511,58 @@
     $('audit-warn').textContent = `AI 还有 ${missing.length} 项细节没追问：${missing.map((k) => `${k} ${required[k]}`).join('、')}。复制反馈时会请 AI 补上，补齐前不能开工。`;
   }
 
-  plan.pairs.forEach((p, i) => {
+  const understood = (p) => p.understood;
+  compare(prev?.pairs, plan.pairs, understood, (p) => p.said).forEach((row) => {
+    const p = row.now || row.old;
     const said = el('div', p.said ? 'said' : 'said none', p.said || '你没提到');
     if (!p.said) said.append(el('span', 'tag', 'AI 补充'));
-    $('pairs').append(fixableRow(`p${i}`, i + 1, said, p.understood, '这句不对'));
+    $('pairs').append(fixableRow(`p${row.no - 1}`, row.no, said, marked('div', 'right', row, understood), '这句不对'));
   });
 
-  plan.scenes.forEach((s) => {
+  const sceneText = (s) => [s.title, ...s.steps.map((st) => st.who + st.text)].join('\n');
+  compare(prev?.scenes, plan.scenes, sceneText, (s) => s.title).forEach((row) => {
+    const s = row.now || row.old;
     const box = el('div', 'scene');
-    box.append(el('h3', null, s.title));
+    const whole = row.kind === 'added' || row.kind === 'removed';
+    const titleKind = whole ? row.kind : row.old.title === s.title ? 'same' : 'changed';
+    box.append(marked('h3', null, { now: s.title, old: row.old?.title, kind: titleKind }));
     const ol = el('ol', 'steps');
-    s.steps.forEach((st) => {
+    // 整个场景新增或删除时，每一步随场景一起标注
+    const steps = whole ? s.steps.map((st) => ({ now: st, old: st, kind: 'same' })) : compare(row.old.steps, s.steps, (st) => st.text, (st) => st.who + st.text);
+    steps.forEach((sr) => {
+      const st = sr.now || sr.old;
       const li = el('li');
-      li.append(el('span', st.who === 'see' ? 'who see' : 'who', WHO[st.who] || st.who), el('span', null, st.text));
+      li.append(el('span', st.who === 'see' ? 'who see' : 'who', WHO[st.who] || st.who),
+        whole ? el('span', prev && (row.kind === 'added' ? 'new' : 'gone'), st.text) : marked('span', null, sr, (x) => x.text));
       ol.append(li);
     });
-    box.append(ol);
+    box.append(ol, ...orderNote(steps));
     $('scenes').append(box);
   });
 
-  (plan.approach || []).forEach((a, i) => $('approach').append(fixableRow(`a${i}`, i + 1, null, a, '这步不对')));
-  (plan.checks || []).forEach((c) => $('checks').append(el('li', null, c)));
+  const approach = compare(prev?.approach, plan.approach || []);
+  approach.forEach((row) => $('approach').append(fixableRow(`a${row.no - 1}`, row.no, null, marked('div', 'right', row), '这步不对')));
+  $('approach').append(...orderNote(approach));
+  compare(prev?.checks, plan.checks || []).forEach((row) => $('checks').append(marked('li', null, row)));
 
   $('questions-box').hidden = !plan.questions.length;
-  plan.questions.forEach((q) => {
+  // 答过的题会从选择题移除，属正常流程，不标「已删」；编号会重用，故按题目文字配对
+  const questionText = (q) => [q.title, ...q.options.map((o) => o.text)].join('\n');
+  compare(prev?.questions, plan.questions, questionText, (q) => q.title).filter((row) => row.now).forEach((row) => {
+    const q = row.now;
     const box = el('div', 'q');
-    const h = el('h3', null, `${q.id}　${q.title}${q.multi ? '（可多选）' : ''}`);
+    const titleKind = row.old && row.old.title === q.title ? 'same' : row.kind;
+    const h = marked('h3', null, { now: q.title, old: row.old?.title, kind: titleKind });
+    h.prepend(`${q.id}　`);
+    if (q.multi) h.append('（可多选）');
+    h.normalize();
     if (q.from) h.append(el('span', 'from', `来自第 ${q.from} 句`));
     box.append(h);
     if (q.why) box.append(el('p', 'why', q.why));
     const opts = el('div', 'opts');
-    q.options.forEach((o) => {
+    const options = compare(row.old?.options || q.options, q.options, (o) => o.text);
+    options.filter((or) => or.now).forEach((or) => {
+      const o = or.now;
       const label = el('label', 'opt');
       const input = el('input');
       input.type = q.multi ? 'checkbox' : 'radio';
@@ -446,12 +574,15 @@
         if (keys.length) state.answers[q.id] = keys; else delete state.answers[q.id];
         save(); refresh();
       });
-      const text = el('span', null, `${o.key}. ${o.text}`);
+      const text = marked('span', null, or, (x) => x.text);
+      text.prepend(`${o.key}. `);
+      text.normalize();
       if (o.rec) text.append(el('span', 'rec', '推荐'));
       label.append(input, text);
       opts.append(label);
     });
     box.append(opts);
+    options.filter((or) => !or.now).forEach((or) => box.append(marked('p', 'why', or, (x) => x.text)));
     $('questions').append(box);
   });
 
@@ -470,14 +601,19 @@
     dd.append(ul);
     $('more').append(dd);
   };
-  addKV('会改', plan.scope?.change);
-  addKV('不会改', plan.scope?.keep);
-  addKV('设置项（默认值）', (plan.settings || []).map((s) => `${s.item}：${s.default}`));
+  // 折叠区内有改动时，在折叠标题上写明处数，以免漏看
+  const beforeMore = markCount;
+  const compareKV = (title, olds, news) => addKV(title, compare(olds || [], news || []).map((row) => marked('li', null, row)));
+  const settingText = (s) => `${s.item}：${s.default}`;
+  compareKV('会改', prev?.scope?.change, plan.scope?.change);
+  compareKV('不会改', prev?.scope?.keep, plan.scope?.keep);
+  compareKV('设置项（默认值）', prev?.settings?.map(settingText), plan.settings?.map(settingText));
   addKV('AI 自查清单', Object.entries(required).map(([k, name]) => {
     const v = String(audit[k] || '').trim();
     return el('li', v ? null : 'miss', `${k} ${name}：${v || '没追问'}`);
   }));
-  addKV('技术备注', plan.tech);
+  compareKV('技术备注', prev?.tech, plan.tech);
+  if (markCount > beforeMore) $('more').previousElementSibling.append(el('span', 'mark', `${markCount - beforeMore} 处改动`));
 
   // ============================================================
   //  反馈：有纠正、补充、选择题或自查缺项 → 反馈，AI 出下一版；全无 → 开工指令

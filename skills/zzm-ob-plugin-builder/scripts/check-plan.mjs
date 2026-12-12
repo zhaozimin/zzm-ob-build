@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /*
   [INPUT]: 依赖同 Skill 的 assets/plan-report.html（#audit-catalog）、references/question-method.md、references/plugin-types.md；可选参数为一份方案报告路径。
-  [OUTPUT]: 无参数时核对编号表与两份参考文档一致、两页都引用共用外壳；带参数时核对方案报告的 #plan 数据完整、自查齐全、编号表未被改动、外壳文件与 Skill 同版本。发现问题时逐条列出并以退出码 1 结束。
+  [OUTPUT]: 无参数时核对编号表与两份参考文档一致、两页都引用共用外壳；带参数时核对方案报告的 #plan 数据完整、自查齐全、编号表未被改动、外壳文件与 Skill 同版本，并把同目录上一版的 #plan 嵌入报告的 #prev，供页面对比标红。发现问题时逐条列出并以退出码 1 结束。
   [POS]: Skill 的方案报告门禁。SKILL.md 第 2 节要求打开报告前先跑它；改动清单编号后也跑它。只用 Node 内置模块。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -58,6 +58,27 @@ function selfCheck() {
 }
 
 // ============================================================
+//  版本对比：把上一版的 #plan 写进本版 #prev，页面据此在原位置标注改动
+// ============================================================
+const PREV = /(<script type="application\/json" id="prev">)[\s\S]*?(<\/script>)/;
+const reviewed = ({ version, date, changes, audit, ...content }) => JSON.stringify(content);
+function embedPrev(file, html, plan) {
+  if (!PREV.test(html)) { fail('页面是旧模板，缺 #prev：重新从 Skill 复制模板，再把 #plan 放进去'); return; }
+  let prev = null;
+  if (plan.version > 1) {
+    const name = `plan-v${plan.version - 1}.html`;
+    const prevFile = join(dirname(file), name);
+    if (!existsSync(prevFile)) { fail(`找不到上一版 ${name}：每一版都留在同一个 plan/ 目录，页面要靠它标出改动`); return; }
+    try { prev = block(read(prevFile), 'plan'); } catch (e) { fail(`上一版 ${name} 无法读取：${e.message}`); return; }
+    if (prev.version !== plan.version - 1) { fail(`${name} 里的 version 是 ${prev.version}，应为 ${plan.version - 1}：不要覆盖旧版报告`); return; }
+    if (reviewed(prev) === reviewed(plan)) fail('内容与上一版完全相同：把用户的反馈改进 pairs、scenes、approach 等部分');
+  }
+  const json = JSON.stringify(prev).replace(/</g, '\\u003c');
+  const next = html.replace(PREV, (_, open, close) => open + json + close);
+  if (next !== html) writeFileSync(file, next);
+}
+
+// ============================================================
 //  方案报告：#plan 数据与自查
 // ============================================================
 function checkPlan(file) {
@@ -78,6 +99,7 @@ function checkPlan(file) {
   if (!Number.isInteger(plan.version) || plan.version < 1) fail('version 应为从 1 开始的整数');
   if (!nonEmpty(plan.name)) fail('name 为空');
   if (plan.version > 1 && !(plan.changes || []).length) fail('v2 起 changes 要列出本版改动');
+  embedPrev(file, html, plan);
 
   const types = plan.types || [];
   if (!types.length) fail('types 为空：按 plugin-types.md 判断插件属于哪几类');

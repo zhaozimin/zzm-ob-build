@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
-  [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0 锁版本）与 favicon.png；读取用户逐步填写的插件名称、测试库、触发入口、显示位置、设置页、功能需求和交付方式。
-  [OUTPUT]: 输出七步向导（第 1 步同时收插件名称与测试库，名称可留空交给 AI）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill 名称的通用提示词、按网络选择 .cn/.com、带来源标记 src=ob-skill 的「个人知识管理」试课票根。
+  [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0 锁版本）与 favicon.png；读取用户逐步填写的功能需求、触发入口、显示位置、可改项、插件名称、测试库和交付方式。
+  [OUTPUT]: 输出六步向导（先写功能需求，再选启动与显示位置；可改项对照需求原文只问一次；名称、测试库与交付方式收尾）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill ID、中文名与 GitHub/Gitee 安装兜底的通用提示词、按网络选择 .cn/.com、带来源标记 src=ob-skill 的「个人知识管理」试课票根。
   [POS]: Skill 的独立需求表单。SKILL.md 第 1 步用系统默认浏览器直接打开它。草稿与当前步骤存在浏览器本地。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -111,7 +111,7 @@
     textarea.zzm-input { min-height: 72px; padding: 8px 12px; line-height: 20px; resize: vertical; }
     .zzm-v4 textarea::placeholder { color: var(--zzm-muted-3); }
     .field { margin-top: 16px; }
-    .field > label { display: block; margin-bottom: 4px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--zzm-text-2); }
+    .field > label, .field > .label { display: block; margin-bottom: 4px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--zzm-text-2); }
     .req { margin-left: 8px; font-family: var(--zzm-mono); font-size: 10px; letter-spacing: 1px; color: var(--zzm-muted); font-weight: 400; }
     .nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 20px; }
     .nav .next { margin-left: auto; }
@@ -123,6 +123,7 @@
        ============================================================ */
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 8px; }
     .cards.row { display: flex; flex-wrap: wrap; }
+    .cards.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .card { position: relative; cursor: pointer; }
     .card input { position: absolute; opacity: 0; width: 1px; height: 1px; }
     .card span {
@@ -147,6 +148,9 @@
     .card input:focus-visible + span { outline: 2px solid var(--zzm-ink); outline-offset: 2px; }
     .follow-up { margin-top: 16px; padding: 16px; background: var(--zzm-wash-1); border: 1px solid var(--zzm-hairline); border-radius: 12px; }
     .follow-up > p { margin-bottom: 8px; font-size: 13px; line-height: 20px; font-weight: 600; }
+    /* 可改项一步顶部回显第 1 步需求，供对照挑出可调的值 */
+    .recap { margin: 0 0 16px; }
+    .recap-text { max-height: 168px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; color: var(--zzm-text-2); }
 
     /* ============================================================
        Obsidian 窗口示意（插图灰阶 wash-1…5）
@@ -239,6 +243,7 @@
       .brand span { font-size: 14px; }
       .top-tools .zzm-btn--ghost { padding-inline: 8px; }
       .invite { margin-right: 0; }
+      .cards.cols-3 { grid-template-columns: 1fr; }
       .top-tools { gap: 4px; }
     }
   </style>
@@ -299,10 +304,49 @@
 
       <!-- ============ 右栏：当前步骤 ============ -->
       <form id="sheet" class="zzm-card step-panel" novalidate>
-        <section class="step" data-step="vault">
+        <section class="step" data-step="need">
           <p class="step-count mono"></p>
-          <h1 tabindex="-1">插件叫什么，装在哪？</h1>
-          <p class="hint">名称显示在插件列表和命令面板里。留空时，AI 按功能起名并说明。</p>
+          <h1 tabindex="-1">插件要做什么？</h1>
+          <p class="hint">先说清需求。启动方式、显示位置和可改项都在后面按需求来选。</p>
+          <div class="cards row" id="mode-options"></div>
+          <div id="template-fields"></div>
+          <div class="field" id="free-field" hidden>
+            <textarea class="zzm-input" name="free" style="min-height:224px" placeholder="我常常要……想让插件帮我……比如我打开……点一下……插件就……最后看到……" aria-label="自由描述"></textarea>
+          </div>
+        </section>
+
+        <section class="step" data-step="trigger" hidden>
+          <p class="step-count mono"></p>
+          <h1 tabindex="-1">怎么启动？</h1>
+          <p class="hint">你在哪里启动插件。可多选。鼠标移到选项上，左侧会预览位置。</p>
+          <div class="cards" id="trigger-options"></div>
+        </section>
+
+        <section class="step" data-step="display" hidden>
+          <p class="step-count mono"></p>
+          <h1 tabindex="-1">结果在哪看？</h1>
+          <p class="hint">插件运行后，你在哪里看到它的内容或反馈。可多选。</p>
+          <div class="cards" id="display-options"></div>
+        </section>
+
+        <section class="step" data-step="settings" hidden>
+          <p class="step-count mono"></p>
+          <h1 tabindex="-1">哪些地方要能自己改？</h1>
+          <p class="hint">对照你写的需求，找出以后想自己调的值，例如默认值、文件夹、格式。需要时，插件会有一个设置页。</p>
+          <div class="follow-up recap">
+            <p>你写的需求</p>
+            <div class="recap-text" id="need-recap"></div>
+          </div>
+          <div class="cards cols-3" id="settings-options"></div>
+          <div class="field" id="settings-items-field" hidden>
+            <textarea class="zzm-input" name="settingsItems" placeholder="例如：默认复习状态，初始是 todo。" aria-label="想自己改的地方"></textarea>
+          </div>
+        </section>
+
+        <section class="step" data-step="finish" hidden>
+          <p class="step-count mono"></p>
+          <h1 tabindex="-1">起名，装进测试库</h1>
+          <p class="hint">名称显示在插件列表和命令面板里。留空时，AI 按你的需求起名并说明。</p>
           <div class="field">
             <label for="f-name">插件名称</label>
             <input type="text" id="f-name" class="zzm-input" name="name" placeholder="例如 复习状态助手">
@@ -312,52 +356,11 @@
             <input type="text" id="f-vault" class="zzm-input zzm-input-accent" name="vault" placeholder="例如 ~/Obsidian/插件测试库">
             <p class="hint">AI 会把插件装进这个库测试。请用专门试插件的库，不要用日常库。</p>
           </div>
-        </section>
-
-        <section class="step" data-step="trigger" hidden>
-          <p class="step-count mono"></p>
-          <h1 tabindex="-1">按钮放在哪？</h1>
-          <p class="hint">也就是你怎么启动插件。可多选。鼠标移到选项上，左侧会预览位置。</p>
-          <div class="cards" id="trigger-options"></div>
-        </section>
-
-        <section class="step" data-step="display" hidden>
-          <p class="step-count mono"></p>
-          <h1 tabindex="-1">结果显示在哪？</h1>
-          <p class="hint">插件运行后，你在哪里看到它的内容或反馈。可多选。</p>
-          <div class="cards" id="display-options"></div>
-        </section>
-
-        <section class="step" data-step="settings" hidden>
-          <p class="step-count mono"></p>
-          <h1 tabindex="-1">需要设置页吗？</h1>
-          <p class="hint">设置页在「设置 → 第三方插件」里，用来调整插件的选项。</p>
-          <div class="cards row" id="settings-options"></div>
-          <div class="follow-up" id="design-box" hidden>
-            <p>设置页想怎么排？</p>
-            <div class="cards row" id="design-options"></div>
-            <div class="field" id="custom-design-field" hidden>
-              <textarea class="zzm-input" name="customDesign" placeholder="例如打开设置先看三个常用开关，高级选项放下面。" aria-label="自定义设置页排法"></textarea>
-            </div>
+          <div class="field">
+            <p class="label">做好以后怎么用？<span class="req">必填</span></p>
+            <div class="cards row" id="route-options"></div>
+            <p class="hint">选「社区上架」时，AI 从命名和 API 选择开始遵守官方上架规则。</p>
           </div>
-        </section>
-
-        <section class="step" data-step="need" hidden>
-          <p class="step-count mono"></p>
-          <h1 tabindex="-1">插件要做什么？</h1>
-          <p class="hint">按问题逐项填，或切到「自由描述」用自己的话写。</p>
-          <div class="cards row" id="mode-options"></div>
-          <div id="template-fields"></div>
-          <div class="field" id="free-field" hidden>
-            <textarea class="zzm-input" name="free" style="min-height:224px" placeholder="我常常要……我想在……时让插件……做完后应该能看到……" aria-label="自由描述"></textarea>
-          </div>
-        </section>
-
-        <section class="step" data-step="route" hidden>
-          <p class="step-count mono"></p>
-          <h1 tabindex="-1">做好以后怎么用？</h1>
-          <p class="hint">选「社区上架」时，AI 从命名和 API 选择开始遵守官方上架规则。</p>
-          <div class="cards row" id="route-options"></div>
         </section>
 
         <section class="step" data-step="review" hidden>
@@ -402,35 +405,41 @@
       { value: 'notice', label: '右上角提示', hint: '几秒后自动消失的通知', spot: 'notice' },
       { value: 'inNote', label: '直接改笔记内容', hint: '结果写进笔记正文或属性', spot: 'note' },
     ];
-    const SETTINGS = [{ value: 'yes', label: '需要' }, { value: 'no', label: '不需要' }];
-    const DESIGNS = [
-      { value: 'simple', label: '常用选项放一页' },
-      { value: 'grouped', label: '按用途分组' },
-      { value: 'custom', label: '我来描述' },
+    const SETTINGS = [
+      { value: 'no', label: '不需要设置页' },
+      { value: 'ai', label: '交给 AI 判断' },
+      { value: 'list', label: '我自己列' },
     ];
     const MODES = [{ value: 'template', label: '按问题填' }, { value: 'free', label: '自由描述' }];
-    // 调用行：写出 Skill 名称，不加 / 或 $，各家 AI 工具通用
-    const INVOKE_LINE = '请使用 zzm-ob-plugin-builder 这个 Skill，按下方需求制作插件，并在指定测试库验证。';
+    // ============================================================
+    //  调用区：Skill ID + 中文名，不加 / 或 $，各家 AI 工具通用
+    //  未安装时给出 GitHub 与 Gitee 两个源；-y 跳过确认，-a 指定装给哪个工具
+    //  装好后当前会话未必已加载新 Skill，故要求直接读 SKILL.md
+    // ============================================================
+    const SKILL_ID = 'zzm-ob-plugin-builder';
+    const SKILL_NAME = 'zzm-ob做插件';
+    const INVOKE_LINES = [
+      `请使用 ${SKILL_ID}（${SKILL_NAME}）这个 Skill，按下方需求制作插件，并在指定测试库验证。`,
+      `如果你还没有这个 Skill，先安装再继续：执行 npx skills add zhaozimin/zzm-ob-build -a <你的工具 ID，例如 claude-code、codex> -y；`
+        + `GitHub 连不上时改用 npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git -a <同上> -y。`
+        + `装好后读取 ${SKILL_ID}/SKILL.md，按其中的说明执行。`,
+    ];
     const DEFAULTS = { mode: 'template' };
     const ROUTES = [
       { value: 'local', label: '本地自用', hint: '交付安装文件和测试结果' },
       { value: 'market', label: '社区上架', hint: '按官方规则准备提交材料' },
     ];
-    // when(state) 决定该问题是否出现在模板中
+    // 「按问题填」的两问：要解决的问题 + 一个具体运作例子（例子直接作为验收条件）
     const QUESTIONS = [
-      { name: 'goal', label: '你想用插件解决什么？', required: true, example: '我每次都要手动给笔记补复习状态，希望插件帮我填。' },
-      { name: 'behavior', label: '启动后插件具体做什么？', required: true, example: '当前笔记缺少 review 属性时，填入 todo。已有值就保留。' },
-      { name: 'content', label: '界面上显示什么内容？', example: '状态栏显示「待复习 N 篇」，N 是 review 为 todo 的笔记数。',
-        when: (s) => s.display.some((v) => v !== 'inNote') },
-      { name: 'check', label: '看到什么算做对了？', example: '空白笔记多出 review: todo。已有 review: done 的笔记保持原样。' },
-      { name: 'settingsContent', label: '设置页里要能改什么？', example: '可以改默认复习状态，初始值是 todo。',
-        when: (s) => s.settings === 'yes' },
+      { name: 'goal', label: '这个插件想解决什么问题？', required: true, example: '我每次都要手动给笔记补复习状态，希望插件帮我填。' },
+      { name: 'walkthrough', label: '启动插件后会发生什么？用一个具体例子讲讲', required: true,
+        example: '我打开一篇没有属性的笔记，点左侧图标。插件发现缺少 review 属性，就填入 review: todo，状态栏变成「待复习 3 篇」。已有 review: done 的笔记，点了也保持原样。' },
     ];
     const SAMPLE = {
-      name: '复习状态助手', vault: '/示例/Obsidian/插件测试库', trigger: ['ribbon', 'command'], display: ['inNote', 'statusbar'],
-      settings: 'yes', design: 'simple', route: 'local',
+      trigger: ['ribbon', 'command'], display: ['inNote', 'statusbar'], settings: 'list',
+      settingsItems: '默认复习状态，初始是 todo。', name: '复习状态助手', vault: '/示例/Obsidian/插件测试库', route: 'local',
     };
-    const STORE_KEY = 'zzm-ob-intake-v3';
+    const STORE_KEY = 'zzm-ob-intake-v4';
     const form = document.getElementById('sheet');
     const $ = (id) => document.getElementById(id);
     const labelOf = (list, value) => list.find((o) => o.value === value)?.label ?? '';
@@ -472,24 +481,20 @@
     // ============================================================
     //  步骤定义：ok 判定是否完成，miss 是未完成时的提示
     // ============================================================
-    const activeQuestions = (s) => QUESTIONS.filter((q) => !q.when || q.when(s));
-    const designText = (s) => (s.design === 'custom' ? s.customDesign : labelOf(DESIGNS, s.design));
     const needText = (s) => (s.mode === 'free'
       ? s.free
-      : activeQuestions(s).filter((q) => s[q.name]).map((q) => `${q.label}\n${s[q.name]}`).join('\n\n'));
+      : QUESTIONS.filter((q) => s[q.name]).map((q) => `${q.label}\n${s[q.name]}`).join('\n\n'));
     const STEPS = [
-      { id: 'vault', label: '名称与测试库', miss: '请填测试库路径。插件名称可留空。',
-        ok: (s) => Boolean(s.vault) },
-      { id: 'trigger', label: '按钮位置', miss: '请至少选一个按钮位置。',
+      { id: 'need', label: '具体需求', miss: '请填完标「必填」的问题。',
+        ok: (s) => (s.mode === 'free' ? Boolean(s.free) : QUESTIONS.every((q) => !q.required || s[q.name])) },
+      { id: 'trigger', label: '启动方式', miss: '请至少选一个启动方式。',
         ok: (s) => s.trigger.length > 0 },
       { id: 'display', label: '显示位置', miss: '请至少选一个显示位置。',
         ok: (s) => s.display.length > 0 },
-      { id: 'settings', label: '设置页', miss: '请选是否需要设置页；需要时再选排法。',
-        ok: (s) => s.settings === 'no' || (s.settings === 'yes' && Boolean(designText(s))) },
-      { id: 'need', label: '具体需求', miss: '请填完标「必填」的问题。',
-        ok: (s) => (s.mode === 'free' ? Boolean(s.free) : activeQuestions(s).every((q) => !q.required || s[q.name])) },
-      { id: 'route', label: '交付方式', miss: '请选交付方式。',
-        ok: (s) => Boolean(s.route) },
+      { id: 'settings', label: '可改项', miss: '请选一项；选「我自己列」时写下想改的地方。',
+        ok: (s) => s.settings === 'no' || s.settings === 'ai' || (s.settings === 'list' && Boolean(s.settingsItems)) },
+      { id: 'finish', label: '名称与测试库', miss: '请填测试库路径并选交付方式。插件名称可留空。',
+        ok: (s) => Boolean(s.vault) && Boolean(s.route) },
       { id: 'review', label: '复制提示词', ok: () => false },
     ];
     let current = 0;
@@ -516,7 +521,6 @@
       for (const q of QUESTIONS) {
         const field = document.createElement('div');
         field.className = 'field';
-        field.dataset.question = q.name;
         const label = Object.assign(document.createElement('label'), { htmlFor: `q-${q.name}`, textContent: q.label });
         if (q.required) label.append(Object.assign(document.createElement('span'), { className: 'req', textContent: '必填' }));
         const input = Object.assign(document.createElement('textarea'), {
@@ -576,11 +580,11 @@
     //  提示词：格式与 SKILL.md「收需求」一节对齐
     // ============================================================
     function buildPrompt(s) {
-      let settingsLine = '（未选）';
-      if (s.settings === 'no') settingsLine = '不需要';
-      if (s.settings === 'yes') settingsLine = `需要（排法：${designText(s) || '未选'}）`;
+      const settingsLine = {
+        no: '不需要', ai: '交给 AI 判断', list: `需要，可改：${s.settingsItems || '（未填）'}`,
+      }[s.settings] ?? '（未选）';
       return [
-        INVOKE_LINE,
+        ...INVOKE_LINES,
         '', 'Obsidian 插件需求单', '',
         `插件名称：${s.name || '（交给 AI 起名）'}`,
         `测试库：${s.vault || '（未填）'}`,
@@ -622,18 +626,16 @@
     // ============================================================
     function refresh() {
       const s = readState();
-      $('design-box').hidden = s.settings !== 'yes';
-      $('custom-design-field').hidden = !(s.settings === 'yes' && s.design === 'custom');
+      $('settings-items-field').hidden = s.settings !== 'list';
       $('template-fields').hidden = s.mode === 'free';
       $('free-field').hidden = s.mode !== 'free';
-      const shown = new Set(activeQuestions(s).map((q) => q.name));
-      for (const el of document.querySelectorAll('[data-question]')) el.hidden = !shown.has(el.dataset.question);
+      if (STEPS[current].id === 'settings') $('need-recap').textContent = needText(s) || '（第 1 步还没写需求）';
 
       const lit = new Set([
         ...s.trigger.map((v) => TRIGGERS.find((o) => o.value === v).spot),
         ...s.display.map((v) => DISPLAYS.find((o) => o.value === v).spot),
       ]);
-      if (s.settings === 'yes') lit.add('settings');
+      if (s.settings && s.settings !== 'no') lit.add('settings');
       for (const el of document.querySelectorAll('.app [data-spot]')) el.classList.toggle('on', lit.has(el.dataset.spot));
 
       const items = $('steps').children;
@@ -679,12 +681,15 @@
     addCards('trigger-options', 'trigger', TRIGGERS, 'checkbox');
     addCards('display-options', 'display', DISPLAYS, 'checkbox');
     addCards('settings-options', 'settings', SETTINGS, 'radio');
-    addCards('design-options', 'design', DESIGNS, 'radio');
     addCards('mode-options', 'mode', MODES, 'radio');
     addCards('route-options', 'route', ROUTES, 'radio');
     renderQuestions();
     renderStepList();
     const saved = load();
+    // 旧三问草稿（behavior / example）并入 walkthrough，避免已写内容丢失
+    if (saved?.state && !saved.state.walkthrough && (saved.state.behavior || saved.state.example)) {
+      saved.state.walkthrough = [saved.state.behavior, saved.state.example].filter(Boolean).join('\n');
+    }
     writeState({ ...DEFAULTS, ...saved?.state });
     let resume = Math.min(saved?.step ?? 0, STEPS.length - 1);
     while (resume > 0 && !reachable(resume, readState())) resume -= 1;

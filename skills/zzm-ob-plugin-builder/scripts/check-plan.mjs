@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /*
-  [INPUT]: 依赖同 Skill 的 assets/plan-report.html（#audit-catalog）、references/question-method.md、references/plugin-types.md；可选参数为一份方案报告路径。
-  [OUTPUT]: 无参数时核对编号表与两份参考文档一致、两页都引用共用外壳；带参数时核对方案报告的 #plan 数据完整、自查齐全、设置页分不分标签页有结论、编号表未被改动、外壳文件与 Skill 同版本，并把同目录上一版的 #plan 嵌入报告的 #prev，供页面对比标红。发现问题时逐条列出并以退出码 1 结束。
+  [INPUT]: 依赖同 Skill 的 assets/plan-report.html（#audit-catalog）、references/question-method.md、references/plugin-types.md 与 scripts/obsidian.mjs 的 VAULT_NEW；可选参数为一份方案报告路径。
+  [OUTPUT]: 无参数时核对编号表与两份参考文档一致、两页都引用共用外壳、填写表与环境检查对「没有测试库」写法相同、文档里的链接和成员清单与文件一致；带参数时核对方案报告的 #plan 数据完整、自查齐全、设置页分不分标签页有结论、编号表未被改动、外壳文件与 Skill 同版本，并把同目录上一版的 #plan 嵌入报告的 #prev，供页面对比标红。发现问题时逐条列出并以退出码 1 结束。
   [POS]: Skill 的方案报告门禁。SKILL.md 第 2 节要求打开报告前先跑它；改动清单编号后也跑它。只用 Node 内置模块。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { VAULT_NEW } from './obsidian.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(p, 'utf8');
@@ -53,8 +54,25 @@ function selfCheck() {
     const html = read(join(ROOT, 'assets', page));
     for (const f of SHELL) if (!html.includes(`"${f}"`)) fail(`assets/${page} 没有引用 ${f}，两页页头会不一致`);
   }
+  if (!read(join(ROOT, 'assets/intake.html')).includes(`VAULT_NEW = '${VAULT_NEW}'`)) fail(`填写表里「没有测试库」的写法与 scripts/obsidian.mjs 不同，应为「${VAULT_NEW}」`);
+  checkDocs();
   const ids = [...Object.keys(catalog.universal), ...Object.values(catalog.types).flatMap(Object.keys)];
   ids.filter((id, i) => ids.indexOf(id) !== i).forEach((id) => fail(`编号 ${id} 重复`));
+}
+
+// ============================================================
+//  文档 ⇔ 文件：相对链接都能打开；CLAUDE.md 的成员清单不缺、不多
+// ============================================================
+function checkDocs() {
+  const docs = ['SKILL.md', ...readdirSync(join(ROOT, 'references')).filter((f) => f.endsWith('.md')).map((f) => `references/${f}`)];
+  for (const doc of docs) {
+    for (const [, link] of read(join(ROOT, doc)).matchAll(/\]\((?!https?:)([^)#]+)\)/g)) if (!existsSync(join(ROOT, dirname(doc), link))) fail(`${doc} 里的链接 ${link} 打不开`);
+  }
+  const files = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).filter((f) => f.name !== '.DS_Store' && f.name !== '.impeccable').flatMap((f) => (f.isDirectory() ? files(`${dir}/${f.name}`) : [`${dir}/${f.name}`]));
+  const listed = [...read(join(ROOT, 'CLAUDE.md')).matchAll(/^- `([^`]+)`/gm)].map((m) => m[1]).filter((m) => m.includes('/'));
+  const actual = ['assets', 'references', 'scripts'].flatMap(files);
+  actual.filter((f) => !listed.some((m) => f === m || (m.endsWith('/') && f.startsWith(m)))).forEach((f) => fail(`CLAUDE.md 没有列出 ${f}`));
+  listed.filter((m) => !existsSync(join(ROOT, m))).forEach((m) => fail(`CLAUDE.md 列出的 ${m} 已不存在`));
 }
 
 // ============================================================
@@ -184,4 +202,4 @@ if (errors.length) {
   errors.forEach((e, i) => console.error(`${i + 1}. ${e}`));
   process.exit(1);
 }
-console.log(target ? `通过：${target}` : '通过：编号表与参考文档一致');
+console.log(target ? `通过：${target}` : '通过：编号表、参考文档、链接与成员清单一致');

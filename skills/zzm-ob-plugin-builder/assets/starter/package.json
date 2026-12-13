@@ -1,0 +1,16 @@
+{
+	"name": "starter-id",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc && node esbuild.config.mjs production"
+	},
+	"devDependencies": {
+		"@types/node": "22.20.8",
+		"esbuild": "0.25.5",
+		"obsidian": "1.13.1",
+		"typescript": "5.9.3"
+	}
+}

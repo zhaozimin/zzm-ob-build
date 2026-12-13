@@ -1,0 +1,9 @@
+{
+	"id": "starter-id",
+	"name": "插件名称",
+	"version": "0.1.0",
+	"minAppVersion": "1.13.0",
+	"description": "一句话说明插件做什么。",
+	"author": "作者",
+	"isDesktopOnly": true
+}

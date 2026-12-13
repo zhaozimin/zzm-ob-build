@@ -342,7 +342,8 @@
 
 <script>
   // ============================================================
-  //  数据、自查目录与草稿（按插件名 + 版本存在浏览器本地）
+  //  数据、自查目录与草稿（按方案内容的指纹存在浏览器本地）
+  //  草稿里的纠正和答案按序号引用条目，内容一变序号就失效，故只有内容完全相同的方案才共用草稿
   // ============================================================
   const plan = JSON.parse(document.getElementById('plan').textContent);
   const catalog = JSON.parse(document.getElementById('audit-catalog').textContent);
@@ -360,7 +361,8 @@
   const audit = plan.audit || {};
   const missing = Object.keys(required).filter((k) => !String(audit[k] || '').trim());
 
-  const STORE = `zzm-ob-plan:${plan.name}:v${plan.version}`;
+  const fingerprint = (text) => { let h = 5381; for (const c of text) h = (Math.imul(h, 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+  const STORE = `zzm-ob-plan:${plan.name}:v${plan.version}:${fingerprint(JSON.stringify(plan))}`;
   const draft = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
   const state = { fixes: draft.fixes || {}, answers: draft.answers || {}, extra: draft.extra || '' };
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };

@@ -1,6 +1,6 @@
 # zzm-ob做插件
 
-把你的需求做成 Obsidian 插件。用需求表先写清要解决的问题和一个具体使用例子，再选启动方式、显示位置、可改项与测试库，然后让 AI 开发、安装和验收。也可以继续调试同一个插件，或准备提交到 Obsidian 社区目录。
+把你的需求做成 Obsidian 插件。用需求表先写清要解决的问题和一个具体使用例子，再选启动方式、显示位置、可改项与测试库，然后让 AI 开发、安装和验收。先在测试库里试，满意后装进你的日常库。也可以继续调试同一个插件，或准备提交到 Obsidian 社区目录。
 
 ## 安装
 
@@ -12,7 +12,7 @@
 请帮我安装「zzm-ob做插件」这个 Skill，它能把我的需求做成 Obsidian 插件。
 
 1. 执行：npx skills add zhaozimin/zzm-ob-build -g -y
-   GitHub 连不上时改用：npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y
+   装不上时改用国内线路：npx --registry=https://registry.npmmirror.com skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y
 2. 必须装到用户目录 ~/.agents/skills，让我电脑上的所有 AI 工具共用。不要装进当前项目文件夹，也不要只装给你自己。
 3. 装好后确认 ~/.agents/skills/zzm-ob-plugin-builder/SKILL.md 存在。如果你只读取自己的 Skill 目录，就在那里建一个指向它的链接，不要复制第二份。
 4. 完成后告诉我装在哪里，然后读取这个 SKILL.md，打开需求填写表，让我开始填写。
@@ -24,11 +24,13 @@
 npx skills add zhaozimin/zzm-ob-build -g -y
 ```
 
-GitHub 连不上时，从 Gitee 安装同一款 Skill。
+装不上时改用国内线路，从 Gitee 和国内 npm 镜像安装同一款 Skill。
 
 ```bash
-npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y
+npx --registry=https://registry.npmmirror.com skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y
 ```
+
+要更新到新版本，再执行一次安装命令。
 
 `-g` 表示装到用户目录 `~/.agents/skills`。装一次，这台电脑上的 AI 工具共用同一份。不加 `-g` 会装进当前项目，换个项目就用不了。
 
@@ -42,7 +44,15 @@ npx skills add zhaozimin/zzm-ob-build -g -a universal claude-code hermes-agent -
 
 > 用 zzm-ob做插件，帮我做一个 Obsidian 插件。
 
-AI 会打开需求表。填完后点「复制提示词」，再把需求粘贴回对话。AI 先出一份方案报告：左边是你的原话，右边是 AI 的理解；你没提到的细节写成「AI 补充」或选择题；还写明 AI 打算怎么做。你在报告里纠正、选择后复制反馈，通常两到三轮。报告里没有要改的地方时，复制「开工」，AI 才开始写插件。开发与验收需要能运行命令、访问项目文件的 AI 工具，以及 Obsidian 和你指定的测试库。首次开发使用 Node.js 和 npm。
+1. **填需求**：AI 打开需求表。填完点「复制提示词」，粘贴回对话。
+2. **备环境**：AI 检查 Node.js、网络、Obsidian 和测试库，缺什么就告诉你点哪里。没有测试库时，AI 带你新建。
+3. **核对方案**：AI 把需求逐句写成方案报告。你纠正、选择、补充后复制反馈，通常两到三轮。没有要改的地方时，复制「开工」。
+4. **开发与实测**：AI 写插件，装进测试库，按方案里的标准逐条测试。
+5. **装进日常库**：你试用满意后，AI 先做只读检查，经你同意再安装。每次更新前自动备份，可以换回旧版。
+
+源码、方案和备份放在用户目录的 `Obsidian插件/<插件 ID>/`。以后换一个新对话，说「改一下 <插件名>」就能接着改。
+
+需要能运行命令、读写文件的 AI 工具，Obsidian 1.13 或更新版本，以及 Node.js 20 或更新版本。目前在 macOS 上完成了实测，Windows 和 Linux 尚未实测。
 
 Skill ID 为 `zzm-ob-plugin-builder`。
 

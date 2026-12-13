@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
   [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0 锁版本）、ob-shell.css 与 ob-shell.js（共用页头、票根、输入槽）和 logo.png；读取用户逐步填写的功能需求、触发入口、显示位置、可改项、插件名称、测试库和交付方式。
-  [OUTPUT]: 输出六步向导（先写功能需求，再选启动与显示位置；可改项对照需求原文只问一次；名称、测试库与交付方式收尾）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill ID、中文名与 GitHub/Gitee 安装兜底的通用提示词、页头「个人知识管理」试课票根（由 ob-shell 提供）。
-  [POS]: Skill 的独立需求表单。SKILL.md 第 1 步用系统默认浏览器直接打开它。草稿与当前步骤存在浏览器本地。
+  [OUTPUT]: 输出六步向导（先写功能需求，再选启动与显示位置；可改项对照需求原文只问一次；名称、测试库（没有时由 AI 带着新建）与交付方式收尾）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill ID、中文名与 GitHub/Gitee 安装兜底的通用提示词、页头「个人知识管理」试课票根（由 ob-shell 提供）。
+  [POS]: Skill 的独立需求表单。SKILL.md 第 1 节用 scripts/open-page.mjs 打开它。草稿与当前步骤存在浏览器本地。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <html lang="zh-CN">
@@ -80,6 +80,9 @@
     .follow-up > p { margin-bottom: 8px; font-size: 13px; line-height: 20px; font-weight: 600; }
     /* 可改项一步顶部回显第 1 步需求，供对照挑出可调的值 */
     .recap { margin: 0 0 16px; }
+    /* 上一份需求单：清空或换新插件后，可一键换回 */
+    .restore { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 8px 8px 8px 16px; }
+    .restore > p { flex: 1; min-width: 200px; margin: 0; font-weight: 400; color: var(--zzm-text-2); }
     .recap-text { max-height: 168px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; color: var(--zzm-text-2); }
 
     /* ============================================================
@@ -233,6 +236,10 @@
           <p class="step-count mono"></p>
           <h1 tabindex="-1">插件要做什么？</h1>
           <p class="hint">先说清需求。启动方式、显示位置和可改项都在后面按需求来选。</p>
+          <div class="follow-up restore" id="restore" hidden>
+            <p id="restore-text"></p>
+            <button type="button" class="zzm-btn zzm-btn--sm" id="restore-btn">换回上一份</button>
+          </div>
           <div class="cards row" id="mode-options"></div>
           <div id="template-fields"></div>
           <div class="field" id="free-field" hidden>
@@ -277,9 +284,14 @@
             <input type="text" id="f-name" class="zzm-input" name="name" placeholder="例如 复习状态助手">
           </div>
           <div class="field">
-            <label for="f-vault">测试库路径<span class="req">必填</span></label>
-            <input type="text" id="f-vault" class="zzm-input zzm-input-accent" name="vault" placeholder="例如 ~/Obsidian/插件测试库">
-            <p class="hint">AI 会把插件装进这个库测试。请用专门试插件的库，不要用日常库。</p>
+            <p class="label">测试库<span class="req">必填</span></p>
+            <div class="cards" id="vault-options"></div>
+            <p class="hint">测试库是专门试插件的 Obsidian 仓库。先在这里试，试好再装进日常库，你的笔记不会受影响。</p>
+          </div>
+          <div class="field" id="vault-field" hidden>
+            <label for="f-vault">测试库的名字或文件夹路径<span class="req">必填</span></label>
+            <input type="text" id="f-vault" class="zzm-input zzm-input-accent" name="vault" placeholder="例如 插件测试库，或 ~/Obsidian/插件测试库">
+            <p class="hint">名字就是 Obsidian 左下角显示的仓库名。不要填日常库，也不要填放代码的文件夹。</p>
           </div>
           <div class="field">
             <p class="label">做好以后怎么用？<span class="req">必填</span></p>
@@ -335,10 +347,16 @@
       { value: 'ai', label: '交给 AI 判断' },
       { value: 'list', label: '我自己列' },
     ];
+    // 没有测试库的用户由 AI 带着新建，需求单里写 VAULT_NEW；SKILL.md 与 check-plan.mjs 认这句话
+    const VAULT_NEW = '还没有，请带我新建';
+    const VAULT_MODES = [
+      { value: 'new', label: '还没有', hint: 'AI 带你新建一个，点几下就好' },
+      { value: 'have', label: '已经有了', hint: '填它的名字或文件夹路径' },
+    ];
     const MODES = [{ value: 'template', label: '按问题填' }, { value: 'free', label: '自由描述' }];
     // ============================================================
     //  调用区：Skill ID + 中文名，不加 / 或 $，各家 AI 工具通用
-    //  未安装时给出 GitHub 与 Gitee 两个源；-g 装到用户目录 ~/.agents/skills，各工具共用；-y 跳过确认
+    //  未安装时给出 GitHub 与国内线路（Gitee 仓库 + npmmirror 下载源）；-g 装到用户目录 ~/.agents/skills，各工具共用；-y 跳过确认
     //  装好后当前会话未必已加载新 Skill，故要求直接读 SKILL.md
     // ============================================================
     const SKILL_ID = 'zzm-ob-plugin-builder';
@@ -346,7 +364,7 @@
     const INVOKE_LINES = [
       `请使用 ${SKILL_ID}（${SKILL_NAME}）这个 Skill，按下方需求制作插件，并在指定测试库验证。`,
       `如果你还没有这个 Skill，先安装再继续：执行 npx skills add zhaozimin/zzm-ob-build -g -y；`
-        + `GitHub 连不上时改用 npx skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y。`
+        + `装不上时改用国内线路 npx --registry=https://registry.npmmirror.com skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y。`
         + `装到用户目录 ~/.agents/skills，让所有 AI 工具共用，不要装进当前项目，也不要只装给某一个工具。`
         + `装好后读取 ~/.agents/skills/${SKILL_ID}/SKILL.md，按其中的说明执行。`,
     ];
@@ -363,7 +381,7 @@
     ];
     const SAMPLE = {
       trigger: ['ribbon', 'command'], display: ['inNote', 'statusbar'], settings: 'list',
-      settingsItems: '默认复习状态，初始是 todo。', name: '复习状态助手', vault: '/示例/Obsidian/插件测试库', route: 'local',
+      settingsItems: '默认复习状态，初始是 todo。', name: '复习状态助手', vaultMode: 'new', route: 'local',
     };
     const STORE_KEY = 'zzm-ob-intake-v4';
     const form = document.getElementById('sheet');
@@ -386,8 +404,8 @@
         ok: (s) => s.display.length > 0 },
       { id: 'settings', label: '可改项', miss: '请选一项；选「我自己列」时写下想改的地方。',
         ok: (s) => s.settings === 'no' || s.settings === 'ai' || (s.settings === 'list' && Boolean(s.settingsItems)) },
-      { id: 'finish', label: '名称与测试库', miss: '请填测试库路径并选交付方式。插件名称可留空。',
-        ok: (s) => Boolean(s.vault) && Boolean(s.route) },
+      { id: 'finish', label: '名称与测试库', miss: '请选测试库和交付方式。选「已经有了」时填它的名字或路径。插件名称可留空。',
+        ok: (s) => (s.vaultMode === 'new' || (s.vaultMode === 'have' && Boolean(s.vault))) && Boolean(s.route) },
       { id: 'review', label: '复制提示词', ok: () => false },
     ];
     let current = 0;
@@ -462,11 +480,34 @@
       }
     }
 
+    // copied：这份需求单已复制给 AI。previous：被清空或被新插件替换下来的上一份，可换回
+    let copied = false;
+    let previous = null;
     function save() {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify({ state: readState(), step: current })); } catch {}
+      try { localStorage.setItem(STORE_KEY, JSON.stringify({ state: readState(), step: current, copied, previous })); } catch {}
     }
     function load() {
       try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { return null; }
+    }
+
+    // ============================================================
+    //  换份：清空、做下一个插件、换回上一份共用这一条路径。换下来的内容都留在 previous，不会丢
+    // ============================================================
+    const written = (s) => Boolean(needText(s) || s.name);
+    function swapTo(next, step) {
+      const s = readState();
+      if (written(s)) previous = s;
+      else if (next === previous) previous = null;
+      copied = false;
+      form.reset();
+      writeState({ ...DEFAULTS, ...next });
+      go(step);
+    }
+    function furthest() {
+      const s = readState();
+      let i = STEPS.length - 1;
+      while (i > 0 && !reachable(i, s)) i -= 1;
+      return i;
     }
 
     // ============================================================
@@ -480,7 +521,7 @@
         ...INVOKE_LINES,
         '', 'Obsidian 插件需求单', '',
         `插件名称：${s.name || '（交给 AI 起名）'}`,
-        `测试库：${s.vault || '（未填）'}`,
+        `测试库：${s.vaultMode === 'new' ? VAULT_NEW : s.vault || '（未填）'}`,
         `触发入口：${listOf(s.trigger, TRIGGERS) || '（未选）'}`,
         `显示位置：${listOf(s.display, DISPLAYS) || '（未选）'}`,
         `设置页：${settingsLine}`,
@@ -520,8 +561,11 @@
     function refresh() {
       const s = readState();
       $('settings-items-field').hidden = s.settings !== 'list';
+      $('vault-field').hidden = s.vaultMode !== 'have';
       $('template-fields').hidden = s.mode === 'free';
       $('free-field').hidden = s.mode !== 'free';
+      $('restore').hidden = !previous;
+      if (previous) $('restore-text').textContent = `上一份需求单${previous.name ? `「${previous.name}」` : ''}还留着，随时可以换回来改。`;
       if (STEPS[current].id === 'settings') $('need-recap').textContent = needText(s) || '（第 1 步还没写需求）';
 
       const lit = new Set([
@@ -555,6 +599,8 @@
     // ============================================================
     async function copyPrompt() {
       const text = buildPrompt(readState());
+      copied = true;
+      save();
       try {
         await navigator.clipboard.writeText(text);
         $('copy-status').textContent = '已复制。回到 AI 对话框粘贴即可。';
@@ -575,6 +621,7 @@
     addCards('display-options', 'display', DISPLAYS, 'checkbox');
     addCards('settings-options', 'settings', SETTINGS, 'radio');
     addCards('mode-options', 'mode', MODES, 'radio');
+    addCards('vault-options', 'vaultMode', VAULT_MODES, 'radio');
     addCards('route-options', 'route', ROUTES, 'radio');
     renderQuestions();
     renderStepList();
@@ -583,13 +630,21 @@
     if (saved?.state && !saved.state.walkthrough && (saved.state.behavior || saved.state.example)) {
       saved.state.walkthrough = [saved.state.behavior, saved.state.example].filter(Boolean).join('\n');
     }
+    // 旧草稿没有 vaultMode：填过测试库的视为「已经有了」
+    if (saved?.state?.vault) saved.state.vaultMode ??= 'have';
+    previous = saved?.previous ?? null;
     writeState({ ...DEFAULTS, ...saved?.state });
-    let resume = Math.min(saved?.step ?? 0, STEPS.length - 1);
-    while (resume > 0 && !reachable(resume, readState())) resume -= 1;
-    go(resume);
+    if (saved?.copied) {
+      // 上一份已交给 AI，这次打开是做下一个插件：换成空白表单，只沿用测试库
+      const { vaultMode, vault } = saved.state;
+      swapTo(vaultMode === 'have' ? { vaultMode, vault } : {}, 0);
+    } else {
+      go(Math.min(saved?.step ?? 0, furthest()));
+    }
 
-    form.addEventListener('input', () => { refresh(); save(); });
-    form.addEventListener('change', () => { refresh(); save(); });
+    const edited = () => { copied = false; refresh(); save(); };
+    form.addEventListener('input', edited);
+    form.addEventListener('change', edited);
     form.addEventListener('submit', (event) => { event.preventDefault(); next(); });
     $('prev').addEventListener('click', () => go(current - 1));
     $('copy').addEventListener('click', copyPrompt);
@@ -605,15 +660,10 @@
       for (const q of QUESTIONS) if (!s[q.name]) patch[q.name] = q.example;
       if (s.mode === 'free' && !s.free) patch.free = QUESTIONS.map((q) => q.example).join('\n');
       writeState(patch);
-      refresh();
-      save();
+      edited();
     });
-    $('reset').addEventListener('click', () => {
-      form.reset();
-      writeState(DEFAULTS);
-      try { localStorage.removeItem(STORE_KEY); } catch {}
-      go(0);
-    });
+    $('reset').addEventListener('click', () => swapTo({}, 0));
+    $('restore-btn').addEventListener('click', () => { swapTo(previous, 0); go(furthest()); });
   </script>
   <script src="ob-shell.js"></script>
 </body>

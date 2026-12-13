@@ -39,7 +39,7 @@ Obsidian 1.13 起，`getSettingDefinitions()` 返回内容后，`display()` 不�
 标签页用 CSS 隐藏，不用 `visible`。`visible` 为假的设置项不进 Obsidian 的设置搜索，用户会搜不到。
 
 ```ts
-import { type App, type Plugin, PluginSettingTab, type Setting, type SettingDefinitionItem, type SettingGroupItem } from 'obsidian';
+import { PluginSettingTab, type Setting, type SettingDefinitionItem, type SettingGroupItem } from 'obsidian';
 
 interface Panel { id: string; name: string; items: SettingGroupItem[] }
 
@@ -47,16 +47,13 @@ export abstract class TabbedSettingTab extends PluginSettingTab {
   private active = '';
   private observer: MutationObserver | null = null;
 
-  constructor(app: App, plugin: Plugin) { super(app, plugin); }
-
   abstract panels(): Panel[];
 
   getSettingDefinitions(): SettingDefinitionItem[] {
     const panels = this.panels();
-    this.active ||= panels[0].id;
     return [
       { name: '设置分类', searchable: false, render: (setting: Setting) => this.renderTabs(setting, panels) },
-      ...panels.map((p): SettingDefinitionItem => ({ type: 'group', id: p.id, cls: `zzm-panel zzm-panel-${p.id}`, items: p.items })),
+      ...panels.map((p): SettingDefinitionItem => ({ type: 'group', cls: `zzm-panel zzm-panel-${p.id}`, items: p.items })),
     ];
   }
 
@@ -68,27 +65,27 @@ export abstract class TabbedSettingTab extends PluginSettingTab {
   private renderTabs(setting: Setting, panels: Panel[]): void {
     setting.settingEl.empty();
     const bar = setting.settingEl.createDiv({ cls: 'zzm-tabs', attr: { role: 'tablist' } });
-    const buttons = panels.map((p) => bar.createEl('button', { text: p.name, attr: { role: 'tab' } }));
+    const tabs = panels.map((p) => ({ id: p.id, button: bar.createEl('button', { text: p.name, attr: { role: 'tab' } }) }));
     const select = (id: string) => {
       this.active = id;
-      panels.forEach((p, i) => {
-        const on = p.id === id;
-        buttons[i].setAttribute('aria-selected', String(on));
-        buttons[i].tabIndex = on ? 0 : -1;
-        buttons[i].toggleClass('mod-cta', on);
-        this.containerEl.toggleClass(`zzm-show-${p.id}`, on);
-      });
+      for (const tab of tabs) {
+        const on = tab.id === id;
+        tab.button.setAttribute('aria-selected', String(on));
+        tab.button.tabIndex = on ? 0 : -1;
+        tab.button.toggleClass('mod-cta', on);
+        this.containerEl.toggleClass(`zzm-show-${tab.id}`, on);
+      }
     };
-    buttons.forEach((b, i) => b.addEventListener('click', () => select(panels[i].id)));
+    for (const tab of tabs) tab.button.addEventListener('click', () => select(tab.id));
     bar.addEventListener('keydown', (e) => {
       const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (!step) return;
+      const next = step ? tabs.at((tabs.findIndex((t) => t.id === this.active) + step) % tabs.length) : undefined;
+      if (!next) return;
       e.preventDefault();
-      const next = (panels.findIndex((p) => p.id === this.active) + step + panels.length) % panels.length;
-      select(panels[next].id);
-      buttons[next].focus();
+      select(next.id);
+      next.button.focus();
     });
-    select(this.active);
+    select(this.active || (panels[0]?.id ?? ''));
 
     // 从设置搜索点进来时，Obsidian 让目标行闪烁。目标在别的标签页时，切过去并滚到它
     this.observer?.disconnect();

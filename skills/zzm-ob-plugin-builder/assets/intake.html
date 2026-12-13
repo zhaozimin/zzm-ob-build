@@ -1,198 +1,288 @@
 <!doctype html>
 <!--
-  [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0 锁版本）、ob-shell.css 与 ob-shell.js（共用页头、票根、输入槽）和 logo.png；读取用户逐步填写的功能需求、触发入口、显示位置、可改项、插件名称、测试库和交付方式。
-  [OUTPUT]: 输出六步向导（先写功能需求，再选启动与显示位置；可改项对照需求原文只问一次；名称、测试库（没有时由 AI 带着新建）与交付方式收尾）、左侧实时 Obsidian 位置示意与步骤完成度、末步写出 Skill ID、中文名与 GitHub/Gitee 安装兜底的通用提示词、页头「个人知识管理」试课票根（由 ob-shell 提供）。
-  [POS]: Skill 的独立需求表单。SKILL.md 第 1 节用 scripts/open-page.mjs 打开它。草稿与当前步骤存在浏览器本地。
+  [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0 锁版本）、ob-shell.css 与 ob-shell.js（共用页头、票根、输入槽、底部操作条）、intake.css、guide.css、intake.js、view.js、help.js、logo.png，以及 guide/ 里的截图。教程内容依据 SKILL.md、plan-report.html、references/ 与 scripts/ 的实际流程和界面文字；截图取自 Obsidian 1.15.1 中文界面与示例插件「复习状态助手」。
+  [OUTPUT]: 一个页面、两个区，由页头切换。「看使用教程」：先做哪三件事、准备、全程总览、八步详解、成果文件、卡住时的处理。「填写需求」：六步向导、每步标题旁的问号说明、左侧实时 Obsidian 位置示意与步骤完成度、末步生成可复制的需求单提示词。
+  [POS]: 用户进入 Skill 的第一个页面。SKILL.md 第 1 节用 scripts/open-page.mjs 打开它。本文件只写结构与文字，逻辑见 intake.js、view.js 与 help.js。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="zzm-ob做插件 skill 辅助填写表。一步一步选好按钮位置、显示位置和需求，一键复制提示词发给 AI。">
-  <title>zzm-ob做插件 skill 辅助填写表</title>
+  <meta name="description" content="zzm-ob做插件 skill 的使用教程与需求填写表。先看教程，再一步一步填好需求，一键复制提示词发给 AI。">
+  <title>zzm-ob做插件 skill 使用教程与填写表</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="zzm.css">
   <link rel="stylesheet" href="ob-shell.css">
-  <style>
-    /* ============================================================
-       本页只写双栏布局与表单控件；颜色、光影、按钮、卡片取自 zzm.css，页头、票根与输入槽取自 ob-shell.css
-       间距与行高只取 4 的倍数
-       ============================================================ */
-    body { margin: 0; min-height: 100vh; font-size: 14px; line-height: 24px; }
-    /* ============================================================
-       双栏布局：左 = 示意与进度，右 = 当前步骤
-       ============================================================ */
-    main { padding-block: 24px; }
-    .layout { display: grid; grid-template-columns: minmax(332px, 1fr) minmax(0, 1.5fr); gap: 24px; align-items: start; }
-    .side { position: sticky; top: 16px; display: grid; gap: 16px; min-width: 0; }
-    .zzm-card { padding: 20px; min-width: 0; }
-    .side h2 { display: flex; align-items: baseline; gap: 8px; font-size: 16px; line-height: 24px; font-weight: 650; }
-    .mono { font-family: var(--zzm-mono); font-size: 11px; line-height: 16px; letter-spacing: 1px; color: var(--zzm-muted); font-weight: 400; }
-
-    /* ============================================================
-       右侧步骤面板
-       ============================================================ */
-    /* 右栏高度 = 视口 − 页头 64 − 页头底线 1 − 上下留白 24×2；内容超出时只在步骤区内滚动，按钮栏钉在底部 */
-    .step-panel { padding: 32px; height: calc(100dvh - 113px); min-height: 480px; display: flex; flex-direction: column; }
-    .step:not([hidden]) { flex: 1; min-height: 0; overflow-y: auto; margin: -4px -12px 0 -4px; padding: 4px 12px 4px 4px; }
-    .step h1 { margin-top: 8px; font-size: 26px; line-height: 32px; font-weight: 700; color: var(--zzm-ink-strong); }
-    .step h1:focus { outline: none; }
-    .step > .hint { margin: 8px 0 24px; }
-    .hint { color: var(--zzm-muted); font-size: 13px; line-height: 20px; }
-    .field { margin-top: 16px; }
-    .field > label, .field > .label { display: block; margin-bottom: 4px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--zzm-text-2); }
-    .req { margin-left: 8px; font-family: var(--zzm-mono); font-size: 10px; letter-spacing: 1px; color: var(--zzm-muted); font-weight: 400; }
-    .nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 20px; }
-    .nav .next { margin-left: auto; }
-    .step-error { color: var(--zzm-accent-ink); font-size: 13px; line-height: 20px; }
-    .step-error:empty { display: none; }
-
-    /* ============================================================
-       选项卡片：墨底白勾 = 选中（复选框规范），圆 = 单选
-       ============================================================ */
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 8px; }
-    .cards.row { display: flex; flex-wrap: wrap; }
-    .cards.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .card { position: relative; cursor: pointer; }
-    .card input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-    .card span {
-      display: block; height: 100%; padding: 8px 12px 8px 36px; border-radius: 12px;
-      border: 1px solid var(--zzm-key-line); background: var(--zzm-surface);
-      font-size: 13px; line-height: 20px; font-weight: 600; color: var(--zzm-text-3);
-      transition: border-color .16s ease, background .16s ease;
-    }
-    .card span::before {
-      content: ""; position: absolute; left: 12px; top: 10px; width: 16px; height: 16px;
-      border: 1.5px solid var(--zzm-muted-3); border-radius: 4px; background: var(--zzm-surface);
-    }
-    .card input[type="radio"] + span::before { border-radius: 50%; }
-    .card small { display: block; margin-top: 4px; color: var(--zzm-muted); font-size: 12px; line-height: 16px; font-weight: 400; }
-    .card:hover span { border-color: var(--zzm-line-hover); }
-    .card input:checked + span { border-color: var(--zzm-ink-strong); background: var(--zzm-wash-1); color: var(--zzm-ink-strong); }
-    .card input[type="checkbox"]:checked + span::before {
-      border-color: var(--zzm-ink-strong); background: var(--zzm-ink-strong) center / 10px no-repeat
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.2 L4.8 9 L10 3.4' stroke='%23fff' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    }
-    .card input[type="radio"]:checked + span::before { border-color: var(--zzm-ink-strong); background: radial-gradient(var(--zzm-ink-strong) 0 4px, var(--zzm-surface) 4.5px); }
-    .card input:focus-visible + span { outline: 2px solid var(--zzm-ink); outline-offset: 2px; }
-    .follow-up { margin-top: 16px; padding: 16px; background: var(--zzm-wash-1); border: 1px solid var(--zzm-hairline); border-radius: 12px; }
-    .follow-up > p { margin-bottom: 8px; font-size: 13px; line-height: 20px; font-weight: 600; }
-    /* 可改项一步顶部回显第 1 步需求，供对照挑出可调的值 */
-    .recap { margin: 0 0 16px; }
-    /* 上一份需求单：清空或换新插件后，可一键换回 */
-    .restore { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 8px 8px 8px 16px; }
-    .restore > p { flex: 1; min-width: 200px; margin: 0; font-weight: 400; color: var(--zzm-text-2); }
-    .recap-text { max-height: 168px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; color: var(--zzm-text-2); }
-
-    /* ============================================================
-       Obsidian 窗口示意（插图灰阶 wash-1…5）
-       ============================================================ */
-    .app {
-      position: relative; margin-top: 12px; display: grid; height: 200px; gap: 4px; padding: 4px;
-      grid-template-columns: 32px 84px minmax(0, 1fr) 76px; grid-template-rows: minmax(0, 1fr) 24px;
-      background: var(--zzm-wash-3); border: 1px solid var(--zzm-hairline-2); border-radius: 12px;
-      font-size: 10.5px; line-height: 16px; color: var(--zzm-muted);
-    }
-    .zone { position: relative; border-radius: 8px; background: var(--zzm-wash-2); padding: 4px; overflow: hidden; }
-    .zone.left { overflow: visible; }
-    .ribbon { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-inline: 0; }
-    .ribbon .gear { margin-top: auto; }
-    .center { display: flex; flex-direction: column; gap: 4px; background: var(--zzm-wash-1); overflow: visible; }
-    .tabs { display: flex; gap: 4px; }
-    .tab { padding: 0 4px; border-radius: 4px 4px 0 0; background: var(--zzm-wash-2); white-space: nowrap; }
-    .titlebar { display: flex; align-items: center; justify-content: space-between; }
-    .lines { display: grid; gap: 4px; padding: 4px; border-radius: 4px; border: 1px dashed transparent; }
-    .lines i { display: block; height: 4px; border-radius: 2px; background: var(--zzm-wash-4); }
-    .lines i:nth-child(2) { width: 80%; } .lines i:nth-child(3) { width: 60%; }
-    .statusbar { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 4px; }
-    .files i { display: block; height: 4px; margin: 4px 0 8px; border-radius: 2px; background: var(--zzm-wash-5); width: 85%; }
-
-    /* 位置点：on = 已选（墨），peek = 悬停预览（朱色虚线） */
-    .spot { border: 1px dashed transparent; border-radius: 4px; transition: background .16s ease, border-color .16s ease, color .16s ease; }
-    .spot.pin { padding: 0 4px; border-color: var(--zzm-faint); }
-    .spot.on { background: var(--zzm-ink-strong); border: 1px solid var(--zzm-ink-strong); color: var(--zzm-on-ink); font-weight: 600; }
-    .spot.peek:not(.on) { border-color: var(--zzm-accent-line-strong); background: var(--zzm-accent-soft); color: var(--zzm-accent-ink); }
-    .lines.spot.on { background: var(--zzm-wash-1); border-color: var(--zzm-ink-strong); }
-    .lines.spot.on i { background: var(--zzm-ink-strong); }
-    .pop {
-      position: absolute; z-index: 2; display: none; padding: 4px 8px; border-radius: 8px; white-space: nowrap;
-      background: var(--zzm-surface-2); border: 1px solid var(--zzm-hairline-strong); color: var(--zzm-text-2);
-    }
-    .pop.on, .pop.peek { display: block; }
-    .pop.on { background: var(--zzm-ink-strong); border-color: var(--zzm-ink-strong); color: var(--zzm-on-ink); font-weight: 600; }
-    .pop.peek:not(.on) { background: var(--zzm-accent-soft); border: 1px dashed var(--zzm-accent-line-strong); color: var(--zzm-accent-ink); }
-    .pop-palette { top: 28px; left: 50%; transform: translateX(-50%); width: 76%; }
-    .pop-modal { top: 50%; left: 50%; transform: translate(-50%, -30%); width: 64%; padding-block: 16px; text-align: center; }
-    .pop-notice { top: 4px; right: 4px; }
-    .pop-editor-menu { top: 60%; left: 16%; }
-    .pop-file-menu { top: 44%; left: 8px; }
-    .pop-auto { bottom: 4px; left: 4px; }
-    .legend { display: flex; gap: 16px; margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--zzm-muted); }
-    .legend b { display: inline-block; width: 12px; height: 12px; margin-right: 4px; border-radius: 4px; vertical-align: -2px; }
-    .legend .on-swatch { background: var(--zzm-ink-strong); }
-    .legend .peek-swatch { background: var(--zzm-accent-soft); border: 1px dashed var(--zzm-accent-line-strong); }
-
-    /* ============================================================
-       左侧步骤进度：扁平导航行，当前行灰底 600（侧栏规范）
-       ============================================================ */
-    .steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; }
-    .steps button {
-      all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px;
-      padding: 6px 8px; border-radius: 8px; font-size: 13.5px; line-height: 20px; color: var(--zzm-text-3); cursor: pointer;
-    }
-    .steps button:focus-visible { outline: 2px solid var(--zzm-ink); }
-    .steps button:disabled { cursor: not-allowed; color: var(--zzm-muted-3); }
-    .steps button:not(:disabled):hover { background: var(--zzm-fill); }
-    .steps .no {
-      flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
-      background: var(--zzm-chip); font-family: var(--zzm-mono); font-size: 10.5px; line-height: 1;
-    }
-    .steps [data-ok="true"] .no { background: transparent; border: 1.5px solid var(--zzm-ok-ink); color: var(--zzm-ok-ink); }
-    .steps [aria-current="step"] button { background: var(--zzm-fill-2); color: var(--zzm-ink-strong); font-weight: 600; }
-    .steps [aria-current="step"] .no { background: var(--zzm-ink-strong); border-color: var(--zzm-ink-strong); color: var(--zzm-on-ink); }
-
-    /* ============================================================
-       末步：提示词预览与复制
-       ============================================================ */
-    .step[data-step="review"]:not([hidden]) { display: flex; flex-direction: column; }
-    .prompt {
-      flex: 1; min-height: 160px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
-      background: var(--zzm-wash-1); border: 1px solid var(--zzm-hairline-2); border-radius: 12px;
-      padding: 12px 16px; font: 12px/20px var(--zzm-mono); color: var(--zzm-text-2);
-    }
-    .status { font-size: 13px; line-height: 20px; color: var(--zzm-ok-ink); }
-    .status:empty { display: none; }
-    .manual { margin-top: 8px; min-height: 128px; font: 12px/20px var(--zzm-mono); }
-
-    @media (max-width: 880px) {
-      .layout { grid-template-columns: 1fr; }
-      .side { position: static; }
-      .step-panel { height: auto; min-height: 0; padding: 24px; }
-      .step:not([hidden]) { overflow: visible; }
-    }
-    @media (max-width: 560px) {
-      .cards.cols-3 { grid-template-columns: 1fr; }
-    }
-  </style>
+  <link rel="stylesheet" href="intake.css">
+  <link rel="stylesheet" href="guide.css">
 </head>
 <body class="zzm-v4">
   <header class="topbar">
     <div class="wrap">
-      <div class="brand"><img src="logo.png" alt=""><span>zzm-ob做插件 skill 辅助填写表</span></div>
+      <div class="brand"><img src="logo.png" alt=""><span>zzm-ob做插件 skill</span></div>
+      <nav class="switch" aria-label="两步：先看教程，再填需求">
+        <button type="button" class="zzm-btn" data-go="guide"><span class="no">1</span>看使用教程</button>
+        <span aria-hidden="true">→</span>
+        <button type="button" class="zzm-btn" data-go="form"><span class="no">2</span>填写需求</button>
+      </nav>
       <div class="top-tools">
         <a class="invite" id="trial" href="https://edu.zhaozimin.com/?p=u&amp;src=ob-skill" target="_blank" rel="noopener" aria-label="试课：个人知识管理，30 天体验课 9.9 元">
           <span class="ticket-reveal" aria-hidden="true">30 天体验课<b><i>¥</i>9.9</b></span>
           <span class="half half-main" aria-hidden="true"><span class="ticket-main"><i class="ticket-beam"></i>个人知识管理</span></span>
           <span class="half half-stub" aria-hidden="true"><span class="ticket-stub">试课</span></span>
         </a>
-        <button type="button" class="zzm-btn zzm-btn--sm zzm-btn--ghost" id="fill-example">填入示例</button>
-        <button type="button" class="zzm-btn zzm-btn--sm zzm-btn--ghost" id="reset">清空重填</button>
+        <button type="button" class="zzm-btn zzm-btn--sm zzm-btn--ghost" id="fill-example" data-view="form" hidden>填入示例</button>
+        <button type="button" class="zzm-btn zzm-btn--sm zzm-btn--ghost" id="reset" data-view="form" hidden>清空重填</button>
       </div>
     </div>
   </header>
 
-  <main class="wrap">
+  <!-- ============================================================
+       看使用教程
+       ============================================================ -->
+  <div class="toc" data-view="guide"><nav aria-label="教程目录">
+    <a href="#start">先做什么</a><a href="#prepare">准备</a><a href="#overview">全程总览</a><a href="#detail">八步详解</a><a href="#files">成果文件</a><a href="#stuck">卡住了</a>
+  </nav></div>
+  <main class="guide" data-view="guide">
+    <h1>使用教程：<wbr>从需求到插件</h1>
+    <p class="lead">你用大白话说清想要什么，AI 负责写代码、测试和安装。你要做的是填一张表、核对一份方案，再在 Obsidian 里点几下。</p>
+
+    <section class="start" id="start">
+      <h2>第一次用，先做这三件事</h2>
+      <ol>
+        <li><b>看这两节：</b><a href="#prepare">准备</a>和<a href="#overview">全程总览</a>，大约三分钟。</li>
+        <li><b>去填写需求：</b>点右下角的红色按钮，切到填写表。填完点「复制提示词」，粘贴给 AI。</li>
+        <li><b>做到哪一步，就回来看哪一步：</b>点页面顶部的「看使用教程」。每一步都写着你做什么、AI 做什么、会看到什么。</li>
+      </ol>
+      <p class="small">已经把需求单发给 AI 的，从<a href="#s3">第 3 步</a>看起。</p>
+    </section>
+
+    <h2 id="example">做出来是什么样</h2>
+    <p>本页用一个真实做出来的插件当例子：「复习状态助手」。点一下左侧的对勾图标，它给当前笔记补上 <code>review: todo</code>，右下角显示还有几篇待复习。</p>
+    <figure><img src="guide/use.webp" width="1680" height="960" alt="测试库里，笔记顶部多出 review: todo，左侧列出待复习的笔记，右下角显示待复习 2 篇"><figcaption>点图标后，笔记顶部多出 <code>review: todo</code>，右下角变成「待复习 2 篇」。点这行字，左边列出这两篇。</figcaption></figure>
+
+    <h2 id="prepare">开始前，准备三样东西</h2>
+    <table>
+      <tbody>
+        <tr><th>AI 工具</th><td>要能在你的电脑上执行命令，例如 Claude Code、Codex、DeepSeek Harness。只能聊天的网页版做不了。</td></tr>
+        <tr><th>Obsidian</th><td>1.13 或更新的版本。在「设置 → 关于」里看版本。</td></tr>
+        <tr><th>Node.js</th><td>到 <a href="https://nodejs.org">nodejs.org</a> 下载标着 LTS 的版本，一路点「下一步」装好，再重新打开 AI 工具。它用来把代码打包成插件，装好后不用管。</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="overview">全程总览</h2>
+    <table>
+      <thead><tr><th>步骤</th><th>你做什么</th><th>这一步结束时，你有什么</th></tr></thead>
+      <tbody>
+        <tr><th><a href="#s1">1 安装 Skill</a></th><td data-k="你做">把一段话发给 AI</td><td data-k="得到">浏览器里打开的这一页</td></tr>
+        <tr><th><a href="#s2">2 填需求</a></th><td data-k="你做">填六步，复制提示词发给 AI</td><td data-k="得到">一份需求单</td></tr>
+        <tr><th><a href="#s3">3 备好环境</a></th><td data-k="你做">照 AI 说的，在 Obsidian 里点几下</td><td data-k="得到">一个专门试插件的测试库</td></tr>
+        <tr><th><a href="#s4">4 核对方案</a></th><td data-k="你做">改错、选择、补充，通常两三轮</td><td data-k="得到">一份确认过的方案</td></tr>
+        <tr><th><a href="#s5">5 等 AI 做</a></th><td data-k="你做">等。别动正在测试的 Obsidian 窗口</td><td data-k="得到">装在测试库里的插件和实测结果</td></tr>
+        <tr><th><a href="#s6">6 亲手试</a></th><td data-k="你做">在测试库里用一遍</td><td data-k="得到">你自己的判断：顺不顺手</td></tr>
+        <tr><th><a href="#s7">7 装进日常库</a></th><td data-k="你做">告诉 AI 装进哪个库，要不要发给别人</td><td data-k="得到">每天能用的插件，或一个能发出去的压缩包</td></tr>
+        <tr><th><a href="#s8">8 以后接着改</a></th><td data-k="你做">想改什么就说什么</td><td data-k="得到">新版本，旧版本随时能换回</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="detail">八步详解</h2>
+
+    <h3 id="s1"><span class="no">1</span>安装 Skill</h3>
+    <p>看到本页，通常说明已经装好了，直接看<a href="#s2">第 2 步</a>。换电脑，或想推荐给朋友时，再用下面这段话。</p>
+    <dl class="who">
+      <div><dt>你做</dt><dd>把下面这段话发给 AI。</dd></div>
+      <div><dt>AI 做</dt><dd>安装 Skill，然后打开本页。</dd></div>
+      <div><dt>你看到</dt><dd>浏览器里打开本页，先显示使用教程。</dd></div>
+    </dl>
+    <div class="copy"><span id="install">请安装 zzm-ob-plugin-builder 这个 Skill：执行 npx skills add zhaozimin/zzm-ob-build -g -y。装不上时改用国内线路 npx --registry=https://registry.npmmirror.com skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y。装好后读取 ~/.agents/skills/zzm-ob-plugin-builder/SKILL.md，按其中的说明打开使用教程和需求填写表。</span><button type="button" class="zzm-btn zzm-btn--primary" id="install-copy">复制这段话</button></div>
+    <p class="small">装一次就行。以后要做新插件，直接说「用 zzm-ob做插件，帮我做一个 Obsidian 插件」。Skill 出了新版本时，再发一次上面这段话就会更新。</p>
+    <p class="small">第一次打开时先显示教程，以后直接显示填写表。想再看教程，点页面顶部的「看使用教程」。页面关掉了，对 AI 说「打开 zzm-ob做插件的教程」。</p>
+
+    <h3 id="s2"><span class="no">2</span>填需求，复制提示词</h3>
+    <dl class="who">
+      <div><dt>你做</dt><dd>点右下角的「去填写需求」，按顺序填六步。最后点「复制提示词」，粘贴给 AI。</dd></div>
+      <div><dt>AI 做</dt><dd>收到提示词以后才开始工作。</dd></div>
+      <div><dt>你看到</dt><dd>左边的示意图标出插件会出现在 Obsidian 的哪个位置。</dd></div>
+    </dl>
+    <figure><img src="guide/fill.webp" width="1640" height="1140" loading="lazy" alt="填写表第 1 步，左边是位置示意图和完成度，右边填写需求"><figcaption>第 1 步。哪一步不懂，把鼠标移到标题旁的问号上，会弹出说明。不知道怎么写时，点右上角「填入示例」，看一份填好的。</figcaption></figure>
+    <table>
+      <thead><tr><th>填写表</th><th>填什么</th></tr></thead>
+      <tbody>
+        <tr><th>1 具体需求</th><td>想解决什么问题，再举一个具体例子。例子照这个顺序写：我点了哪里，发生什么，笔记最后变成什么样。想要某款现成插件的功能时，在下面写插件名或 GitHub 地址，再写想要哪个功能。</td></tr>
+        <tr><th>2 启动方式</th><td>插件怎么运行：左侧图标、命令面板、右键菜单、自动运行等。可以多选。</td></tr>
+        <tr><th>3 显示位置</th><td>结果出现在哪里：右下角状态栏、侧边栏、弹窗、笔记正文等。可以多选。</td></tr>
+        <tr><th>4 可改项</th><td>哪些值你以后想自己改。拿不准就选「交给 AI 判断」。</td></tr>
+        <tr><th>5 名称与测试库</th><td>名称可以不填，AI 会起。没有测试库就选「还没有」，AI 带你建。自己用选「本地自用」，想发给朋友选「发给别人用」。</td></tr>
+        <tr><th>6 复制提示词</th><td>从头看一遍，点「复制提示词」。</td></tr>
+      </tbody>
+    </table>
+    <p><b>第一个插件只写一个功能。</b>做成了，再让 AI 往上加。一次写五六个功能，方案会很长，也更难核对。</p>
+    <h4 id="g-refs">想学现成插件的某个功能</h4>
+    <p>例如你喜欢 Kanban 的拖动卡片，左格写 <code>Kanban</code>，右格写「把卡片拖到另一列，笔记跟着改」。AI 会找到它在 GitHub 上的开源代码，只学这一个功能，再把学到的做法写进方案让你核对。写了参考插件，具体例子可以不填。点「再加一款」可以接着加，数量不限。有几款插件名字相近时，AI 会列出来让你选。</p>
+    <p class="small">没填完可以直接关掉，下次打开还在。复制过以后再打开是一张空白表，点「换回上一份」能找回上次填的。</p>
+
+    <h3 id="s3"><span class="no">3</span>备好环境</h3>
+    <dl class="who">
+      <div><dt>你做</dt><dd>照 AI 列的几项，在 Obsidian 里点好，然后回一句「办好了」。</dd></div>
+      <div><dt>AI 做</dt><dd>检查 Node.js、网络、Obsidian、测试库，以及下面说的两个开关。缺什么，一次列全，并写明点哪里。你说办好了，它再查一遍。</dd></div>
+      <div><dt>你看到</dt><dd>AI 回复环境已全部就绪。</dd></div>
+    </dl>
+    <p>第一次做插件，通常要办下面三件事。办过一次，以后就不用再办。</p>
+
+    <h4 id="g-vault">新建一个测试库</h4>
+    <p>插件会改笔记，所以先在一个空仓库里试，你平时的笔记不受影响。点 Obsidian 左下角的仓库名 → 管理仓库… →「新建仓库」右边的「创建」，名称填「插件测试库」，选一个位置，再点「创建」。</p>
+    <figure class="narrow"><img src="guide/create.webp" width="1020" height="600" loading="lazy" alt="Obsidian 创建本地仓库的界面，有仓库名称、仓库位置和创建按钮"></figure>
+
+    <h4>在测试库里退出受限模式</h4>
+    <p>新仓库默认不运行第三方插件。在测试库里打开「设置 → 第三方插件」，点「退出受限模式」。</p>
+    <figure><img src="guide/restrict.webp" width="1400" height="563" loading="lazy" alt="设置里的第三方插件页，右侧有退出受限模式按钮"></figure>
+
+    <h4>打开命令行界面</h4>
+    <p>打开以后，AI 才能自己操作 Obsidian 来测试。打开「设置 → 关于」，滑到最下面，打开「命令行界面」，再按弹出的提示点「注册」。</p>
+    <figure><img src="guide/cli.webp" width="1400" height="910" loading="lazy" alt="设置里的关于页，最下面的命令行界面开关已打开"></figure>
+
+    <h3 id="s4"><span class="no">4</span>核对方案</h3>
+    <dl class="who">
+      <div><dt>你做</dt><dd>看方案，做三件事：改错、选择、补充。点右下角按钮复制，粘贴给 AI。</dd></div>
+      <div><dt>AI 做</dt><dd>把你的需求一句一句拆开，写出它的理解和做法。收到反馈就出下一版，通常两三轮。这时它还没有写代码。</dd></div>
+      <div><dt>你看到</dt><dd>浏览器打开一份方案报告。</dd></div>
+    </dl>
+    <p>这一步最值得花时间。现在发现它理解错了，改一句话就行；做完才发现，就要返工。</p>
+
+    <h4>改错</h4>
+    <p>每一句都列出你的原话和 AI 的理解。把 AI 的理解当成操作说明，在脑子里走一遍。走不通就点「这句不对」，写出正确的应该是什么样。标着「AI 补充」的几行是你没提到、AI 替你决定的，要多看一眼。</p>
+    <figure class="narrow"><img src="guide/fix.webp" width="1028" height="488" loading="lazy" alt="方案报告里第 7 句标着 AI 补充，用户点了这句不对，并写下正确的做法"></figure>
+
+    <h4>选择</h4>
+    <p>有几种做法都说得通的地方，AI 会出成选择题。拿不准就选标着「推荐」的。</p>
+    <figure class="narrow"><img src="guide/question.webp" width="1040" height="882" loading="lazy" alt="方案报告里的两道选择题，各有一项标着推荐"></figure>
+
+    <h4>看下一版</h4>
+    <p>红字是改过的地方，下面一行「原来」是改之前的写法。只看红字就行。</p>
+    <figure class="narrow"><img src="guide/red.webp" width="1028" height="416" loading="lazy" alt="第二版方案，改过的字标成红色，下面写着原来的内容"></figure>
+    <p>全部对了以后，右下角的按钮会变成绿色。点它，把「开工」这句话粘贴给 AI，AI 才开始写代码。</p>
+    <figure class="narrow"><img src="guide/go.webp" width="1240" height="136" loading="lazy" alt="底部的绿色按钮，写着无修改，复制开工"></figure>
+
+    <h3 id="s5"><span class="no">5</span>等 AI 写代码、实测</h3>
+    <dl class="who">
+      <div><dt>你做</dt><dd>等。AI 在操作 Obsidian 时，别去点那个窗口。</dd></div>
+      <div><dt>AI 做</dt><dd>写代码，打包，装进测试库，再照方案里「做好的标准」一条一条测。发现问题就自己改，改完重测。</dd></div>
+      <div><dt>你看到</dt><dd>Obsidian 自己打开笔记、点按钮。最后 AI 列出每一条的测试结果。</dd></div>
+    </dl>
+    <p>例子里的插件第一次测试时，点状态栏没有反应。AI 改了代码，升成 0.1.1 版，再测一遍，全部通过。这种来回很正常，你不用插手。</p>
+    <p class="small">AI 工具操作不了 Obsidian 时，会给你一张操作单，每次最多 5 步。你照着点，回复编号和看到的结果就行，例如「1、2 对，3 没弹窗」。</p>
+
+    <h3 id="s6"><span class="no">6</span>在测试库里亲手试</h3>
+    <dl class="who">
+      <div><dt>你做</dt><dd>打开测试库，照平时的习惯用几遍。</dd></div>
+      <div><dt>AI 做</dt><dd>等你的反馈。说「点第二次没反应」这样的话就行，它会先重现问题，再修。</dd></div>
+      <div><dt>你看到</dt><dd>插件真的在工作。</dd></div>
+    </dl>
+    <p>例子里，点左侧的对勾图标，看笔记顶部有没有多出 <code>review: todo</code>，右下角的数字对不对。正常的样子见<a href="#example">开头的图</a>。</p>
+    <p><b>左侧看不到图标时：</b>新建的仓库默认把这一列藏起来。打开「设置 → 界面」，打开「显示功能区」。</p>
+
+    <h3 id="s7"><span class="no">7</span>装进日常库</h3>
+    <dl class="who">
+      <div><dt>你做</dt><dd>告诉 AI 装进哪个库。看完它的检查结果，回一句「装」。</dd></div>
+      <div><dt>AI 做</dt><dd>先只看不改：有没有功能冲突的插件、快捷键重不重复、文件夹名字对不对。插件会改笔记时，提醒你先备份。你同意后才安装，并确认插件正在运行。</dd></div>
+      <div><dt>你看到</dt><dd>日常库的插件列表里多了它，开关是打开的。</dd></div>
+    </dl>
+    <figure><img src="guide/daily.webp" width="1400" height="887" loading="lazy" alt="日常库的第三方插件页，已安装插件里有复习状态助手，开关打开"></figure>
+    <p>备份的办法是把整个仓库文件夹复制一份。日常库也开着受限模式时，要先退出。</p>
+    <ul>
+      <li><b>改设置：</b>打开「设置」，左侧栏滑到最下面，点插件名。</li>
+      <li><b>临时关掉：</b>「设置 → 第三方插件」，关掉它右边的开关。</li>
+    </ul>
+
+    <h4>发给别人用</h4>
+    <p>装好以后，AI 会问你要不要打包发给别人。自己用就回「不用」，到这里就做完了。要发就回「打包」，AI 会打开一个文件夹，里面有一个压缩包，例如 <code>复习状态助手-0.1.1.zip</code>。把它发出去就行。</p>
+    <p>对方不用装 Node.js，也不用会 AI 工具。解压后打开「安装说明.txt」，照着点几下就能用。你的设置和笔记不会打包进去。</p>
+    <p class="small">以后改了插件，对方不会自动更新。让 AI 重新打包，再发一次。</p>
+
+    <h3 id="s8"><span class="no">8</span>以后接着改</h3>
+    <p>用几天，哪里不顺手就告诉 AI。换一个新对话也可以，它能找到源码在哪里。</p>
+    <table>
+      <thead><tr><th>你想</th><th>对 AI 说</th></tr></thead>
+      <tbody>
+        <tr><th>加功能、改用法</th><td>改一下复习状态助手：复习完再点一次，改成 done。</td></tr>
+        <tr><th>报告问题</th><td>复习状态助手点第二次没反应。</td></tr>
+        <tr><th>换回旧版</th><td>把复习状态助手换回上一版。</td></tr>
+        <tr><th>发给别人</th><td>把复习状态助手打包，我要发给朋友。</td></tr>
+        <tr><th>看做过哪些</th><td>我用这个 Skill 做过哪些插件？</td></tr>
+      </tbody>
+    </table>
+    <p>改用法会再出一版方案让你确认。纯粹修问题就直接修。两种都先在测试库里测过，再更新日常库，你的设置会保留。</p>
+
+    <h2 id="files">最后得到哪些文件</h2>
+    <p>Obsidian 正在用的插件在你的笔记库里，源码和历史记录在用户目录里。打包过的，还有一个压缩包。<code>review-status</code> 是例子的插件 ID，你的插件会是另一个名字。</p>
+
+    <h4>笔记库里：正在运行的插件</h4>
+    <p class="small">位置：你的仓库 / <code>.obsidian/plugins/review-status/</code>。测试库和日常库各有一份。Mac 上看不到 <code>.obsidian</code> 时，在访达里按 ⌘ + Shift + 句点。</p>
+    <table class="files">
+      <tbody>
+        <tr><th><code>main.js</code></th><td>插件程序本身。</td></tr>
+        <tr><th><code>manifest.json</code></th><td>插件的名称、版本和说明。</td></tr>
+        <tr><th><code>styles.css</code></th><td>插件的外观。需要自己的样式时才有。</td></tr>
+        <tr><th><code>data.json</code></th><td>你在设置页里改过的值。改过设置后才出现。</td></tr>
+      </tbody>
+    </table>
+    <p>想在另一台电脑上用，把 <code>review-status</code> 整个文件夹复制到那边仓库的 <code>.obsidian/plugins/</code> 里，再到「设置 → 第三方插件」退出受限模式，打开它的开关。</p>
+
+    <h4>压缩包里：发给别人的两样东西</h4>
+    <p class="small">打包过才有。对方解压后，会看到一份安装说明和一个插件文件夹。</p>
+    <table class="files">
+      <tbody>
+        <tr><th><code>安装说明.txt</code></th><td>给人看的：怎么装、怎么用、怎么更新。</td></tr>
+        <tr><th><code>review-status/</code></th><td>插件本体。把整个文件夹拖进 Obsidian 的插件文件夹。</td></tr>
+        <tr class="sub"><th><code>main.js</code>、<code>manifest.json</code></th><td>和你自己库里正在用的是同一份。</td></tr>
+      </tbody>
+    </table>
+
+    <h4>用户目录里：源码和历史记录</h4>
+    <p class="small">位置：Mac 是 <code>/Users/你的用户名/Obsidian插件/</code>，Windows 是 <code>C:\Users\你的用户名\Obsidian插件\</code>。做过的插件都在这里，每个一个文件夹。</p>
+    <table class="files">
+      <tbody>
+        <tr><th><code>工程清单.json</code></th><td>做过哪些插件、源码在哪、装进了哪些库。AI 靠它找回旧插件。</td></tr>
+        <tr><th><code>参考插件/</code></th><td>点名参考过的插件的源码。写了参考插件才有。可以删，AI 需要时会重新下载。</td></tr>
+        <tr><th><code>review-status/</code></th><td><span class="keep">这个插件的全部家当，不要删。</span>以后修改都从这里开始。</td></tr>
+        <tr class="sub"><th><code>plan/plan-v1.html</code>、<code>plan-v2.html</code></th><td>每一版方案。双击就能打开，回头查当时怎么定的。</td></tr>
+        <tr class="sub"><th><code>src/</code></th><td>源码。AI 改的就是这里。</td></tr>
+        <tr class="sub"><th><code>main.js</code>、<code>manifest.json</code></th><td>最新打包好的插件，和装进笔记库的是同一份。</td></tr>
+        <tr class="sub"><th><code>安装包/</code></th><td>打包过才有。发给别人的压缩包，每个版本一个。</td></tr>
+        <tr class="sub"><th><code>backups/插件测试库/</code>、<code>backups/我的笔记/</code></th><td>每次更新前的旧版插件和设置，按仓库分开放。换回旧版时用它。</td></tr>
+        <tr class="sub"><th><code>backups/源码/</code></th><td>每个版本的源码。</td></tr>
+        <tr class="sub"><th><code>node_modules/</code></th><td>打包工具。体积大，可以删，AI 下次会重新下载。</td></tr>
+        <tr class="sub"><th>其余文件</th><td>打包用的配置，不用管。</td></tr>
+      </tbody>
+    </table>
+    <p>换电脑或重装系统前，备份整个 <code>Obsidian插件</code> 文件夹。</p>
+    <p class="small">选了「社区上架」时，还会多一套提交材料。提交前，AI 会先问你同不同意。</p>
+
+    <h2 id="stuck">卡住了怎么办</h2>
+    <table>
+      <tbody>
+        <tr><th>AI 说找不到 node</th><td>装好 Node.js 后，要把 AI 工具完全退出，再重新打开。</td></tr>
+        <tr><th>安装时报网络错误</th><td>对 AI 说「换国内镜像再装一次」。</td></tr>
+        <tr><th>AI 说连不上 Obsidian</th><td>完全退出 Obsidian，再重新打开。Mac 按 ⌘ + Q，只关窗口不算退出。</td></tr>
+        <tr><th>插件装了没反应</th><td>先看这个仓库有没有退出受限模式，再看插件开关有没有打开。</td></tr>
+        <tr><th>复制按钮没反应</th><td>页面会显示全文，手动选中复制。</td></tr>
+        <tr><th>笔记被改坏了</th><td>打开「设置 → 文件恢复」，点「查看」，逐篇找回。换回旧版插件不会还原笔记。</td></tr>
+      </tbody>
+    </table>
+    <p class="small">截图来自 Mac 版 Obsidian 1.15.1。</p>
+  </main>
+  <div class="bar" data-view="guide">
+    <div class="wrap">
+      <p class="summary" id="bar-text"><b>现在：看教程。</b>看完「全程总览」就可以去填了，约三分钟。</p>
+      <button type="button" class="zzm-btn zzm-btn--lg zzm-btn--accent" id="bar-go" data-go="form">去填写需求 →</button>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       填写需求
+       ============================================================ -->
+  <main class="wrap form-view" data-view="form" hidden>
     <div class="layout">
       <!-- ============ 左栏：示意图 + 步骤进度 ============ -->
       <aside class="side">
@@ -234,8 +324,22 @@
       <form id="sheet" class="zzm-card step-panel" novalidate>
         <section class="step" data-step="need">
           <p class="step-count mono"></p>
-          <h1 tabindex="-1">插件要做什么？</h1>
-          <p class="hint">先说清需求。启动方式、显示位置和可改项都在后面按需求来选。</p>
+          <div class="step-title">
+            <h1 tabindex="-1">插件要做什么？</h1>
+            <button type="button" class="help-btn" aria-label="这一步怎么填" aria-expanded="false" aria-controls="help-need">?</button>
+            <div class="help-pop" id="help-need" hidden>
+              <p>告诉 AI 你想解决什么。后面五步都从这里推出来，所以这一步写得越具体，做出来越像你要的。</p>
+              <dl>
+                <div><dt>想解决什么</dt><dd>现在哪里麻烦，希望插件帮你做什么。一两句话就够。</dd></div>
+                <div><dt>具体例子</dt><dd>照这个顺序写：我点了哪里，发生什么，笔记最后变成什么样。</dd></div>
+                <div><dt>自由描述</dt><dd>不想按问题填，就选它，想到哪写到哪。</dd></div>
+                <div><dt>参考插件</dt><dd>看中了某款现成插件的一个功能，写在下面。没有就空着。</dd></div>
+              </dl>
+              <p class="unsure"><b>拿不准时</b>点右上角「填入示例」，看一份填好的。第一个插件只写一个功能。</p>
+              <p><a href="#g-refs">看教程：参考插件怎么填</a></p>
+            </div>
+          </div>
+          <p class="hint">先说清需求，后面几步都按它来选。哪一步不懂，就把鼠标移到标题旁的问号上，手机上点一下。</p>
           <div class="follow-up restore" id="restore" hidden>
             <p id="restore-text"></p>
             <button type="button" class="zzm-btn zzm-btn--sm" id="restore-btn">换回上一份</button>
@@ -245,25 +349,71 @@
           <div class="field" id="free-field" hidden>
             <textarea class="zzm-input" name="free" style="min-height:224px" placeholder="我常常要……想让插件帮我……比如我打开……点一下……插件就……最后看到……" aria-label="自由描述"></textarea>
           </div>
+          <div class="refs" id="refs" role="group" aria-labelledby="refs-title">
+            <div class="field" style="margin-top:0">
+              <p class="label" id="refs-title">想学现成插件的某个功能？<span class="req">选填</span></p>
+              <p class="hint">只写插件名也行，AI 会自己找到它在 GitHub 上的开源代码，读懂你要的这个功能，再写进方案。</p>
+            </div>
+            <div id="ref-rows"></div>
+            <button type="button" class="zzm-btn zzm-btn--sm ref-add" id="ref-add">＋ 再加一款</button>
+          </div>
         </section>
 
         <section class="step" data-step="trigger" hidden>
           <p class="step-count mono"></p>
-          <h1 tabindex="-1">怎么启动？</h1>
+          <div class="step-title">
+            <h1 tabindex="-1">怎么启动？</h1>
+            <button type="button" class="help-btn" aria-label="这一步怎么填" aria-expanded="false" aria-controls="help-trigger">?</button>
+            <div class="help-pop" id="help-trigger" hidden>
+              <p>选你想怎么让插件开始工作。可以多选，同一个功能能从几个地方启动。</p>
+              <dl>
+                <div><dt>左侧功能栏图标</dt><dd>Obsidian 最左边那一列小图标。点一下就运行。</dd></div>
+                <div><dt>命令面板</dt><dd>按 ⌘P（Windows 按 Ctrl+P）弹出的搜索框。输入名字就能运行，还能绑快捷键。</dd></div>
+                <div><dt>右键菜单</dt><dd>在笔记正文或文件列表里点鼠标右键时出现的菜单。</dd></div>
+                <div><dt>自动运行</dt><dd>不用你点。打开笔记、保存笔记这类时候，插件自己运行。</dd></div>
+              </dl>
+              <p class="unsure"><b>拿不准时</b>选「左侧功能栏图标」和「命令面板」。大多数插件这样就够用。</p>
+            </div>
+          </div>
           <p class="hint">你在哪里启动插件。可多选。鼠标移到选项上，左侧会预览位置。</p>
           <div class="cards" id="trigger-options"></div>
         </section>
 
         <section class="step" data-step="display" hidden>
           <p class="step-count mono"></p>
-          <h1 tabindex="-1">结果在哪看？</h1>
+          <div class="step-title">
+            <h1 tabindex="-1">结果在哪看？</h1>
+            <button type="button" class="help-btn" aria-label="这一步怎么填" aria-expanded="false" aria-controls="help-display">?</button>
+            <div class="help-pop" id="help-display" hidden>
+              <p>选插件运行完以后，你在哪里看到结果。可以多选。</p>
+              <dl>
+                <div><dt>状态栏</dt><dd>窗口最下面那一条。适合一行短信息，例如字数、完成了几项。</dd></div>
+                <div><dt>侧边栏面板</dt><dd>笔记旁边的一整块。适合一直开着看的列表。</dd></div>
+                <div><dt>弹窗</dt><dd>运行时跳出来，让你选一选、填一填，用完就关。</dd></div>
+                <div><dt>直接改笔记内容</dt><dd>结果写进笔记的正文或属性，关掉插件也还在。</dd></div>
+              </dl>
+              <p class="unsure"><b>拿不准时</b>回想第 1 步的例子，最后你看的是哪里，就选哪里。</p>
+            </div>
+          </div>
           <p class="hint">插件运行后，你在哪里看到它的内容或反馈。可多选。</p>
           <div class="cards" id="display-options"></div>
         </section>
 
         <section class="step" data-step="settings" hidden>
           <p class="step-count mono"></p>
-          <h1 tabindex="-1">哪些地方要能自己改？</h1>
+          <div class="step-title">
+            <h1 tabindex="-1">哪些地方要能自己改？</h1>
+            <button type="button" class="help-btn" aria-label="这一步怎么填" aria-expanded="false" aria-controls="help-settings">?</button>
+            <div class="help-pop" id="help-settings" hidden>
+              <p>选哪些值你以后想自己改。这些值会放进插件的设置页，改起来不用找 AI。</p>
+              <dl>
+                <div><dt>设置页</dt><dd>Obsidian「设置」左边列表里，属于这个插件的一页。</dd></div>
+                <div><dt>什么值得放进去</dt><dd>例如插件默认填 todo，你以后可能想换成「待复习」；或者只想让它管某一个文件夹。</dd></div>
+                <div><dt>交给 AI 判断</dt><dd>AI 按你的需求挑出该放的，写进方案给你核对。</dd></div>
+              </dl>
+              <p class="unsure"><b>拿不准时</b>选「交给 AI 判断」。方案里觉得多了或少了，都能改。</p>
+            </div>
+          </div>
           <p class="hint">对照你写的需求，找出以后想自己调的值，例如默认值、文件夹、格式。需要时，插件会有一个设置页。</p>
           <div class="follow-up recap">
             <p>你写的需求</p>
@@ -277,7 +427,22 @@
 
         <section class="step" data-step="finish" hidden>
           <p class="step-count mono"></p>
-          <h1 tabindex="-1">起名，装进测试库</h1>
+          <div class="step-title">
+            <h1 tabindex="-1">起名，装进测试库</h1>
+            <button type="button" class="help-btn" aria-label="这一步怎么填" aria-expanded="false" aria-controls="help-finish">?</button>
+            <div class="help-pop" id="help-finish" hidden>
+              <p>定三件事：插件叫什么、先在哪里试、做好以后给谁用。</p>
+              <dl>
+                <div><dt>插件名称</dt><dd>可以不填，AI 会按需求起一个。</dd></div>
+                <div><dt>测试库</dt><dd>一个专门试插件的空仓库。插件会改笔记，先在这里试，你平时的笔记不受影响。</dd></div>
+                <div><dt>本地自用</dt><dd>只有你自己用。</dd></div>
+                <div><dt>发给别人用</dt><dd>除了自己用，还会打包成一个压缩包，别人解压就能装。</dd></div>
+                <div><dt>社区上架</dt><dd>放进 Obsidian 的插件市场，所有人都能搜到。要过官方审核。</dd></div>
+              </dl>
+              <p class="unsure"><b>拿不准时</b>测试库选「还没有」，AI 带你建。用法选「本地自用」，以后想发给别人，跟 AI 说一声就行。</p>
+              <p><a href="#g-vault">看教程：测试库怎么建</a></p>
+            </div>
+          </div>
           <p class="hint">名称显示在插件列表和命令面板里。留空时，AI 按你的需求起名并说明。</p>
           <div class="field">
             <label for="f-name">插件名称</label>
@@ -295,14 +460,27 @@
           </div>
           <div class="field">
             <p class="label">做好以后怎么用？<span class="req">必填</span></p>
-            <div class="cards row" id="route-options"></div>
-            <p class="hint">选「社区上架」时，AI 从命名和 API 选择开始遵守官方上架规则。</p>
+            <div class="cards cols-3" id="route-options"></div>
+            <p class="hint">三种都会先装进你自己的库。选后两种时，AI 一开始就不会把你的文件夹名写死在插件里。</p>
           </div>
         </section>
 
         <section class="step" data-step="review" hidden>
           <p class="step-count mono"></p>
-          <h1 tabindex="-1">核对并复制提示词</h1>
+          <div class="step-title">
+            <h1 tabindex="-1">核对并复制提示词</h1>
+            <button type="button" class="help-btn" aria-label="这一步怎么填" aria-expanded="false" aria-controls="help-review">?</button>
+            <div class="help-pop" id="help-review" hidden>
+              <p>下面这段文字就是发给 AI 的需求，由你前面填的内容拼成。看一遍，复制走就行。</p>
+              <dl>
+                <div><dt>要看什么</dt><dd>需求、启动方式、显示位置，是不是你的意思。后面给 AI 看的固定写法不用管。</dd></div>
+                <div><dt>写错了</dt><dd>点左边对应的步骤，改完再回来。</dd></div>
+                <div><dt>复制以后</dt><dd>回到 AI 对话框，粘贴，发送。</dd></div>
+              </dl>
+              <p class="unsure"><b>拿不准时</b>填得不全也可以先发。AI 会先写一份方案让你核对，你点头了才开始做。</p>
+              <p><a href="#s3">看教程：发给 AI 以后会怎样</a></p>
+            </div>
+          </div>
           <p class="hint">确认无误后复制，粘贴回 AI 对话框。要改哪一项，点左侧对应步骤。</p>
           <pre class="prompt" id="prompt" aria-label="提示词预览"></pre>
           <textarea class="zzm-input manual" id="manual" aria-label="提示词，供手动复制" readonly hidden></textarea>
@@ -312,6 +490,7 @@
           <button type="button" class="zzm-btn" id="prev">← 上一步</button>
           <p class="step-error" id="step-error" role="alert"></p>
           <p class="status" id="copy-status" role="status"></p>
+          <a href="#s3" id="after-copy" hidden>接下来会怎样？</a>
           <button type="submit" class="zzm-btn zzm-btn--accent next" id="next">下一步 →</button>
           <button type="button" class="zzm-btn zzm-btn--accent next" id="copy" hidden>复制提示词</button>
         </div>
@@ -319,352 +498,10 @@
     </div>
   </main>
 
-  <noscript><p class="wrap">请开启 JavaScript 后使用这份填写表。</p></noscript>
-  <script>
-    // ============================================================
-    //  选项数据：spot 对应左侧示意图的位置点
-    // ============================================================
-    const TRIGGERS = [
-      { value: 'ribbon', label: '左侧功能栏图标', hint: '点一下图标就运行', spot: 'ribbon' },
-      { value: 'command', label: '命令面板', hint: '⌘/Ctrl+P 搜命令，可绑快捷键', spot: 'palette' },
-      { value: 'viewAction', label: '笔记右上角按钮', hint: '笔记标题栏的小图标', spot: 'view-action' },
-      { value: 'editorMenu', label: '正文右键菜单', hint: '在笔记正文里右键', spot: 'editor-menu' },
-      { value: 'fileMenu', label: '文件右键菜单', hint: '在文件列表里右键某个文件', spot: 'file-menu' },
-      { value: 'statusClick', label: '点击状态栏', hint: '点右下角的状态文字', spot: 'statusbar' },
-      { value: 'auto', label: '自动运行', hint: '打开、保存笔记等时机自动触发', spot: 'auto' },
-    ];
-    const DISPLAYS = [
-      { value: 'statusbar', label: '右下角状态栏', hint: '一行短信息，例如计数', spot: 'statusbar' },
-      { value: 'rightPanel', label: '右侧边栏面板', hint: '笔记旁边的一整块内容', spot: 'right-panel' },
-      { value: 'leftPanel', label: '左侧边栏面板', hint: '和文件列表并排的面板', spot: 'left-panel' },
-      { value: 'tab', label: '新标签页', hint: '像笔记一样占满主区域', spot: 'tab' },
-      { value: 'modal', label: '弹窗', hint: '居中弹出，用完关掉', spot: 'modal' },
-      { value: 'notice', label: '右上角提示', hint: '几秒后自动消失的通知', spot: 'notice' },
-      { value: 'inNote', label: '直接改笔记内容', hint: '结果写进笔记正文或属性', spot: 'note' },
-    ];
-    const SETTINGS = [
-      { value: 'no', label: '不需要设置页' },
-      { value: 'ai', label: '交给 AI 判断' },
-      { value: 'list', label: '我自己列' },
-    ];
-    // 没有测试库的用户由 AI 带着新建，需求单里写 VAULT_NEW；SKILL.md 与 check-plan.mjs 认这句话
-    const VAULT_NEW = '还没有，请带我新建';
-    const VAULT_MODES = [
-      { value: 'new', label: '还没有', hint: 'AI 带你新建一个，点几下就好' },
-      { value: 'have', label: '已经有了', hint: '填它的名字或文件夹路径' },
-    ];
-    const MODES = [{ value: 'template', label: '按问题填' }, { value: 'free', label: '自由描述' }];
-    // ============================================================
-    //  调用区：Skill ID + 中文名，不加 / 或 $，各家 AI 工具通用
-    //  未安装时给出 GitHub 与国内线路（Gitee 仓库 + npmmirror 下载源）；-g 装到用户目录 ~/.agents/skills，各工具共用；-y 跳过确认
-    //  装好后当前会话未必已加载新 Skill，故要求直接读 SKILL.md
-    // ============================================================
-    const SKILL_ID = 'zzm-ob-plugin-builder';
-    const SKILL_NAME = 'zzm-ob做插件';
-    const INVOKE_LINES = [
-      `请使用 ${SKILL_ID}（${SKILL_NAME}）这个 Skill，按下方需求制作插件，并在指定测试库验证。`,
-      `如果你还没有这个 Skill，先安装再继续：执行 npx skills add zhaozimin/zzm-ob-build -g -y；`
-        + `装不上时改用国内线路 npx --registry=https://registry.npmmirror.com skills add https://gitee.com/ziminzhao/zzm-ob-build.git -g -y。`
-        + `装到用户目录 ~/.agents/skills，让所有 AI 工具共用，不要装进当前项目，也不要只装给某一个工具。`
-        + `装好后读取 ~/.agents/skills/${SKILL_ID}/SKILL.md，按其中的说明执行。`,
-    ];
-    const DEFAULTS = { mode: 'template' };
-    const ROUTES = [
-      { value: 'local', label: '本地自用', hint: '交付安装文件和测试结果' },
-      { value: 'market', label: '社区上架', hint: '按官方规则准备提交材料' },
-    ];
-    // 「按问题填」的两问：要解决的问题 + 一个具体运作例子（例子直接作为验收条件）
-    const QUESTIONS = [
-      { name: 'goal', label: '这个插件想解决什么问题？', required: true, example: '我每次都要手动给笔记补复习状态，希望插件帮我填。' },
-      { name: 'walkthrough', label: '启动插件后会发生什么？用一个具体例子讲讲', required: true,
-        example: '我打开一篇没有属性的笔记，点左侧图标。插件发现缺少 review 属性，就填入 review: todo，状态栏变成「待复习 3 篇」。已有 review: done 的笔记，点了也保持原样。' },
-    ];
-    const SAMPLE = {
-      trigger: ['ribbon', 'command'], display: ['inNote', 'statusbar'], settings: 'list',
-      settingsItems: '默认复习状态，初始是 todo。', name: '复习状态助手', vaultMode: 'new', route: 'local',
-    };
-    const STORE_KEY = 'zzm-ob-intake-v4';
-    const form = document.getElementById('sheet');
-    const $ = (id) => document.getElementById(id);
-    const labelOf = (list, value) => list.find((o) => o.value === value)?.label ?? '';
-    const listOf = (values, source) => values.map((v) => labelOf(source, v)).join('、');
-
-    // ============================================================
-    //  步骤定义：ok 判定是否完成，miss 是未完成时的提示
-    // ============================================================
-    const needText = (s) => (s.mode === 'free'
-      ? s.free
-      : QUESTIONS.filter((q) => s[q.name]).map((q) => `${q.label}\n${s[q.name]}`).join('\n\n'));
-    const STEPS = [
-      { id: 'need', label: '具体需求', miss: '请填完标「必填」的问题。',
-        ok: (s) => (s.mode === 'free' ? Boolean(s.free) : QUESTIONS.every((q) => !q.required || s[q.name])) },
-      { id: 'trigger', label: '启动方式', miss: '请至少选一个启动方式。',
-        ok: (s) => s.trigger.length > 0 },
-      { id: 'display', label: '显示位置', miss: '请至少选一个显示位置。',
-        ok: (s) => s.display.length > 0 },
-      { id: 'settings', label: '可改项', miss: '请选一项；选「我自己列」时写下想改的地方。',
-        ok: (s) => s.settings === 'no' || s.settings === 'ai' || (s.settings === 'list' && Boolean(s.settingsItems)) },
-      { id: 'finish', label: '名称与测试库', miss: '请选测试库和交付方式。选「已经有了」时填它的名字或路径。插件名称可留空。',
-        ok: (s) => (s.vaultMode === 'new' || (s.vaultMode === 'have' && Boolean(s.vault))) && Boolean(s.route) },
-      { id: 'review', label: '复制提示词', ok: () => false },
-    ];
-    let current = 0;
-
-    // ============================================================
-    //  渲染
-    // ============================================================
-    function addCards(containerId, name, list, type) {
-      const box = $(containerId);
-      for (const opt of list) {
-        const label = document.createElement('label');
-        label.className = 'card';
-        if (opt.spot) label.dataset.spot = opt.spot;
-        const input = Object.assign(document.createElement('input'), { type, name, value: opt.value });
-        const text = document.createElement('span');
-        text.textContent = opt.label;
-        if (opt.hint) text.append(Object.assign(document.createElement('small'), { textContent: opt.hint }));
-        label.append(input, text);
-        box.append(label);
-      }
-    }
-
-    function renderQuestions() {
-      for (const q of QUESTIONS) {
-        const field = document.createElement('div');
-        field.className = 'field';
-        const label = Object.assign(document.createElement('label'), { htmlFor: `q-${q.name}`, textContent: q.label });
-        if (q.required) label.append(Object.assign(document.createElement('span'), { className: 'req', textContent: '必填' }));
-        const input = Object.assign(document.createElement('textarea'), {
-          id: `q-${q.name}`, name: q.name, className: 'zzm-input', placeholder: `例如：${q.example}`,
-        });
-        field.append(label, input);
-        $('template-fields').append(field);
-      }
-    }
-
-    function renderStepList() {
-      STEPS.forEach((step, i) => {
-        const li = document.createElement('li');
-        const btn = Object.assign(document.createElement('button'), { type: 'button' });
-        btn.innerHTML = '<span class="no"></span><span class="name"></span>';
-        btn.querySelector('.no').textContent = i + 1;
-        btn.querySelector('.name').textContent = step.label;
-        btn.addEventListener('click', () => go(i));
-        li.append(btn);
-        $('steps').append(li);
-        form.querySelector(`[data-step="${step.id}"] .step-count`).textContent = `第 ${i + 1} 步 / 共 ${STEPS.length} 步`;
-      });
-    }
-
-    // ============================================================
-    //  状态读写：表单是唯一数据源
-    // ============================================================
-    function readState() {
-      const s = { trigger: [], display: [] };
-      for (const el of form.elements) {
-        if (!el.name) continue;
-        if (el.type === 'checkbox') { if (el.checked) s[el.name].push(el.value); }
-        else if (el.type === 'radio') { if (el.checked) s[el.name] = el.value; else s[el.name] ??= ''; }
-        else s[el.name] = el.value.trim();
-      }
-      return s;
-    }
-
-    function writeState(data) {
-      for (const el of form.elements) {
-        if (!el.name || !(el.name in data)) continue;
-        const v = data[el.name];
-        if (el.type === 'checkbox') el.checked = Array.isArray(v) && v.includes(el.value);
-        else if (el.type === 'radio') el.checked = v === el.value;
-        else el.value = v ?? '';
-      }
-    }
-
-    // copied：这份需求单已复制给 AI。previous：被清空或被新插件替换下来的上一份，可换回
-    let copied = false;
-    let previous = null;
-    function save() {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify({ state: readState(), step: current, copied, previous })); } catch {}
-    }
-    function load() {
-      try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { return null; }
-    }
-
-    // ============================================================
-    //  换份：清空、做下一个插件、换回上一份共用这一条路径。换下来的内容都留在 previous，不会丢
-    // ============================================================
-    const written = (s) => Boolean(needText(s) || s.name);
-    function swapTo(next, step) {
-      const s = readState();
-      if (written(s)) previous = s;
-      else if (next === previous) previous = null;
-      copied = false;
-      form.reset();
-      writeState({ ...DEFAULTS, ...next });
-      go(step);
-    }
-    function furthest() {
-      const s = readState();
-      let i = STEPS.length - 1;
-      while (i > 0 && !reachable(i, s)) i -= 1;
-      return i;
-    }
-
-    // ============================================================
-    //  提示词：格式与 SKILL.md「收需求」一节对齐
-    // ============================================================
-    function buildPrompt(s) {
-      const settingsLine = {
-        no: '不需要', ai: '交给 AI 判断', list: `需要，可改：${s.settingsItems || '（未填）'}`,
-      }[s.settings] ?? '（未选）';
-      return [
-        ...INVOKE_LINES,
-        '', 'Obsidian 插件需求单', '',
-        `插件名称：${s.name || '（交给 AI 起名）'}`,
-        `测试库：${s.vaultMode === 'new' ? VAULT_NEW : s.vault || '（未填）'}`,
-        `触发入口：${listOf(s.trigger, TRIGGERS) || '（未选）'}`,
-        `显示位置：${listOf(s.display, DISPLAYS) || '（未选）'}`,
-        `设置页：${settingsLine}`,
-        `交付方式：${labelOf(ROUTES, s.route) || '（未选）'}`,
-        '', '功能需求', needText(s) || '（未填）',
-      ].join('\n');
-    }
-
-    // ============================================================
-    //  导航：第 i 步可达 ⇔ 前面各步均已完成
-    // ============================================================
-    const reachable = (i, s) => STEPS.slice(0, i).every((step) => step.ok(s));
-
-    function go(i) {
-      if (!reachable(i, readState())) return;
-      current = i;
-      for (const sec of form.querySelectorAll('[data-step]')) sec.hidden = sec.dataset.step !== STEPS[i].id;
-      $('step-error').textContent = '';
-      $('copy-status').textContent = '';
-      $('manual').hidden = true;
-      refresh();
-      save();
-      form.querySelector(`[data-step="${STEPS[i].id}"] h1`).focus({ preventScroll: true });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    function next() {
-      const s = readState();
-      const step = STEPS[current];
-      if (!step.ok(s)) { $('step-error').textContent = step.miss; return; }
-      go(current + 1);
-    }
-
-    // ============================================================
-    //  刷新：条件字段、示意图、步骤进度、导航按钮、提示词
-    // ============================================================
-    function refresh() {
-      const s = readState();
-      $('settings-items-field').hidden = s.settings !== 'list';
-      $('vault-field').hidden = s.vaultMode !== 'have';
-      $('template-fields').hidden = s.mode === 'free';
-      $('free-field').hidden = s.mode !== 'free';
-      $('restore').hidden = !previous;
-      if (previous) $('restore-text').textContent = `上一份需求单${previous.name ? `「${previous.name}」` : ''}还留着，随时可以换回来改。`;
-      if (STEPS[current].id === 'settings') $('need-recap').textContent = needText(s) || '（第 1 步还没写需求）';
-
-      const lit = new Set([
-        ...s.trigger.map((v) => TRIGGERS.find((o) => o.value === v).spot),
-        ...s.display.map((v) => DISPLAYS.find((o) => o.value === v).spot),
-      ]);
-      if (s.settings && s.settings !== 'no') lit.add('settings');
-      for (const el of document.querySelectorAll('.app [data-spot]')) el.classList.toggle('on', lit.has(el.dataset.spot));
-
-      const items = $('steps').children;
-      STEPS.forEach((step, i) => {
-        const li = items[i];
-        li.dataset.ok = step.ok(s);
-        if (i === current) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-        li.querySelector('button').disabled = !reachable(i, s);
-      });
-      const done = STEPS.filter((step) => step.ok(s)).length;
-      $('progress-text').textContent = `${done}/${STEPS.length - 1}`;
-
-      const last = current === STEPS.length - 1;
-      $('prev').hidden = current === 0;
-      $('next').hidden = last;
-      $('copy').hidden = !last;
-      $('next').textContent = current === STEPS.length - 2 ? '完成，去核对 →' : '下一步 →';
-      if (last) $('prompt').textContent = buildPrompt(s);
-      if (STEPS[current].ok(s)) $('step-error').textContent = '';
-    }
-
-    // ============================================================
-    //  复制：剪贴板失败时退回手动选择
-    // ============================================================
-    async function copyPrompt() {
-      const text = buildPrompt(readState());
-      copied = true;
-      save();
-      try {
-        await navigator.clipboard.writeText(text);
-        $('copy-status').textContent = '已复制。回到 AI 对话框粘贴即可。';
-      } catch {
-        const manual = $('manual');
-        manual.value = text;
-        manual.hidden = false;
-        manual.select();
-        const ok = document.execCommand && document.execCommand('copy');
-        $('copy-status').textContent = ok ? '已复制。回到 AI 对话框粘贴即可。' : '浏览器拦截了剪贴板。下方文字已选中，请按 ⌘/Ctrl+C。';
-      }
-    }
-
-    // ============================================================
-    //  启动：恢复草稿，回到上次所在且可达的步骤
-    // ============================================================
-    addCards('trigger-options', 'trigger', TRIGGERS, 'checkbox');
-    addCards('display-options', 'display', DISPLAYS, 'checkbox');
-    addCards('settings-options', 'settings', SETTINGS, 'radio');
-    addCards('mode-options', 'mode', MODES, 'radio');
-    addCards('vault-options', 'vaultMode', VAULT_MODES, 'radio');
-    addCards('route-options', 'route', ROUTES, 'radio');
-    renderQuestions();
-    renderStepList();
-    const saved = load();
-    // 旧三问草稿（behavior / example）并入 walkthrough，避免已写内容丢失
-    if (saved?.state && !saved.state.walkthrough && (saved.state.behavior || saved.state.example)) {
-      saved.state.walkthrough = [saved.state.behavior, saved.state.example].filter(Boolean).join('\n');
-    }
-    // 旧草稿没有 vaultMode：填过测试库的视为「已经有了」
-    if (saved?.state?.vault) saved.state.vaultMode ??= 'have';
-    previous = saved?.previous ?? null;
-    writeState({ ...DEFAULTS, ...saved?.state });
-    if (saved?.copied) {
-      // 上一份已交给 AI，这次打开是做下一个插件：换成空白表单，只沿用测试库
-      const { vaultMode, vault } = saved.state;
-      swapTo(vaultMode === 'have' ? { vaultMode, vault } : {}, 0);
-    } else {
-      go(Math.min(saved?.step ?? 0, furthest()));
-    }
-
-    const edited = () => { copied = false; refresh(); save(); };
-    form.addEventListener('input', edited);
-    form.addEventListener('change', edited);
-    form.addEventListener('submit', (event) => { event.preventDefault(); next(); });
-    $('prev').addEventListener('click', () => go(current - 1));
-    $('copy').addEventListener('click', copyPrompt);
-    for (const card of document.querySelectorAll('.card[data-spot]')) {
-      const targets = () => document.querySelectorAll(`.app [data-spot="${card.dataset.spot}"]`);
-      card.addEventListener('mouseenter', () => targets().forEach((el) => el.classList.add('peek')));
-      card.addEventListener('mouseleave', () => targets().forEach((el) => el.classList.remove('peek')));
-    }
-    $('fill-example').addEventListener('click', () => {
-      const s = readState();
-      const patch = {};
-      for (const [k, v] of Object.entries(SAMPLE)) if (Array.isArray(v) ? !s[k].length : !s[k]) patch[k] = v;
-      for (const q of QUESTIONS) if (!s[q.name]) patch[q.name] = q.example;
-      if (s.mode === 'free' && !s.free) patch.free = QUESTIONS.map((q) => q.example).join('\n');
-      writeState(patch);
-      edited();
-    });
-    $('reset').addEventListener('click', () => swapTo({}, 0));
-    $('restore-btn').addEventListener('click', () => { swapTo(previous, 0); go(furthest()); });
-  </script>
+  <noscript><p class="wrap">请开启 JavaScript 后使用填写表。</p></noscript>
+  <script src="intake.js"></script>
+  <script src="view.js"></script>
+  <script src="help.js"></script>
   <script src="ob-shell.js"></script>
 </body>
 </html>

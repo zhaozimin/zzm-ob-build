@@ -1,6 +1,6 @@
 /*
   [INPUT]: 依赖同目录 zzm.css（设计系统 v0.11.0）的颜色、光影与字体变量；页面 body 带 zzm-v4 类。
-  [OUTPUT]: 提供页面外壳：.wrap 版心、.topbar 页头、.brand 品牌区（logo.png + 标题）、.top-tools 工具区、.invite 试课票根、.zzm-input 输入槽。
+  [OUTPUT]: 提供页面外壳：.wrap 版心、.topbar 页头、.brand 品牌区（logo.png + 标题）、.top-tools 工具区、.invite 试课票根、.zzm-input 输入槽、.bar 底部操作条。
   [POS]: intake.html 与 plan-report.html 共用的外壳样式，保证两页页头一致。页面自身布局写在各页 <style> 里。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 */
@@ -18,6 +18,7 @@
 .brand img { width: 32px; height: 32px; border-radius: 8px; flex: none; }
 .brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top-tools { flex: none; display: flex; align-items: center; gap: 8px; }
+a.zzm-btn { text-decoration: none; }
 
 /* 试课票根：edu 站 30 天体验课票根（trial.css）的缩小版，蓝色取自原值
    静止：深色票身「个人知识管理」+ 浅色票根「试课」，虚线齿孔上下各一枚半圆缺口，扫光提示可点
@@ -80,6 +81,15 @@
 input.zzm-input { height: 36px; padding: 0 12px; }
 textarea.zzm-input { min-height: 72px; padding: 8px 12px; line-height: 20px; resize: vertical; }
 .zzm-v4 textarea::placeholder { color: var(--zzm-muted-3); }
+
+/* ============================================================
+   底部操作条：常驻，左边说明现在的状态，右边是下一步的按钮
+   ============================================================ */
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: color-mix(in srgb, var(--zzm-surface) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--zzm-hairline); }
+.bar .wrap { min-height: 68px; display: flex; align-items: center; gap: 16px; }
+.bar .summary { flex: 1; margin: 0; font-size: 13px; line-height: 20px; color: var(--zzm-muted); }
+.bar .summary b { color: var(--zzm-ink-strong); }
+@media (max-width: 720px) { .bar .wrap { flex-wrap: wrap; padding-block: 8px; } }
 
 @media (max-width: 560px) {
   .wrap { width: calc(100% - 32px); }

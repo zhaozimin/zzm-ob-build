@@ -1,23 +1,26 @@
 #!/usr/bin/env node
 /*
-  [INPUT]: 依赖同目录 obsidian.mjs；读取插件工程的 manifest.json、main.js、styles.css 与源码。
-  [OUTPUT]: 三个命令。list 列出做过的插件与源码位置；install 把工程的构建产物装进一个仓库，装前备份、装后确认正在运行；rollback 换回装之前的版本。源码快照与备份写入工程的 backups/，工程清单写入用户目录的「Obsidian插件/工程清单.json」。
-  [POS]: 测试库与日常库共用的唯一安装入口。SKILL.md 第 3、4、5 节调用它。不退出受限模式，不删除用户的插件数据。
+  [INPUT]: 依赖同目录 obsidian.mjs 与 zip.mjs；读取插件工程的 manifest.json、main.js、styles.css、LICENSE、怎么用.txt 与源码。
+  [OUTPUT]: 四个命令。list 列出做过的插件与源码位置；install 把工程的构建产物装进一个仓库，装前备份、装后确认正在运行；rollback 换回装之前的版本；pack 把实测过的版本打成压缩包，附安装说明，存进工程的 安装包/，发给别人解压即可安装。源码快照与备份写入工程的 backups/，工程清单写入用户目录的「Obsidian插件/工程清单.json」。
+  [POS]: 安装与打包的唯一入口，测试库与日常库共用。SKILL.md 第 3、4、5 节调用它。不退出受限模式，不删除用户的插件数据。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { STEPS, cli, cliVersion, configDir, findVaults, readApp, restricted } from './obsidian.mjs';
+import { PROJECTS, STEPS, cli, cliVersion, configDir, findVaults, readApp, restricted } from './obsidian.mjs';
+import { zip } from './zip.mjs';
 
-const HOME = join(homedir(), 'Obsidian插件');
-const INDEX = join(HOME, '工程清单.json');
+const INDEX = join(PROJECTS, '工程清单.json');
+const PACKAGES = '安装包';
+const HOW_TO = '怎么用.txt';
 const PRODUCTS = ['main.js', 'manifest.json', 'styles.css'];
-const NOT_SOURCE = new Set(['node_modules', 'backups', 'plan', '.git', '.DS_Store']);
+const NOT_SOURCE = new Set(['node_modules', 'backups', 'plan', PACKAGES, '.git', '.DS_Store']);
 const USAGE = `用法：
   node plugin.mjs list
   node plugin.mjs install <工程目录> <仓库名或路径> [--replace]
-  node plugin.mjs rollback <工程目录> <仓库名或路径> [备份名]`;
+  node plugin.mjs rollback <工程目录> <仓库名或路径> [备份名]
+  node plugin.mjs pack <工程目录>`;
 
 class Stop extends Error {}
 const stop = (message) => { throw new Stop(message); };
@@ -35,13 +38,13 @@ function record(manifest, project, vault) {
   Object.assign(entry, { name: manifest.name, project });
   entry.installed[vault.path] = { version: manifest.version, at: stamp() };
   try {
-    mkdirSync(HOME, { recursive: true });
+    mkdirSync(PROJECTS, { recursive: true });
     writeFileSync(INDEX, `${JSON.stringify(index, null, 2)}\n`);
   } catch (e) { console.log(`提醒：工程清单没有写成（${e.message}）。把源码位置告诉用户：${project}`); }
 }
 function list() {
   const entries = Object.entries(readIndex());
-  if (!entries.length) { console.log(`还没有记录。新工程默认放在 ${HOME}`); return; }
+  if (!entries.length) { console.log(`还没有记录。新工程默认放在 ${PROJECTS}`); return; }
   for (const [id, e] of entries) {
     console.log(`${e.name}（${id}）\n  源码：${e.project}${existsSync(e.project) ? '' : '（文件夹已不在）'}`);
     for (const [path, v] of Object.entries(e.installed)) console.log(`  已装：${path}，${v.version}，${v.at}`);
@@ -102,6 +105,7 @@ function remindRibbon(vault, target) {
 // ============================================================
 //  安装与换回
 // ============================================================
+const snapshotOf = (project, manifest) => join(project, 'backups', '源码', manifest.version);
 function backup(project, vault, target, label) {
   const dir = join(project, 'backups', vault.name, `${label}_${stamp()}`);
   cpSync(target, dir, { recursive: true });
@@ -117,7 +121,7 @@ async function install(dir, query, replace) {
     if (!ours && !replace && (old.name !== manifest.name || old.author !== manifest.author)) stop(`「${vault.name}」里已经有另一个 ID 相同的插件：${old.name}（作者 ${old.author}）。换一个 ID；确实要替换它时，得到用户同意后加 --replace。`);
     console.log(`已备份旧版 ${old.version}：${backup(project, vault, target, old.version)}`);
   }
-  const snapshot = join(project, 'backups', '源码', manifest.version);
+  const snapshot = snapshotOf(project, manifest);
   rmSync(snapshot, { recursive: true, force: true });
   for (const name of readdirSync(project)) if (!NOT_SOURCE.has(name)) cpSync(join(project, name), join(snapshot, name), { recursive: true });
 
@@ -149,6 +153,59 @@ async function rollback(dir, query, name) {
 }
 
 // ============================================================
+//  打包：只打装过、测过的那一版。设置文件 data.json 是用户自己的，不进包
+// ============================================================
+const SECRET = /\b(sk-[\w-]{20,}|gh[pousr]_\w{30,}|AIza[\w-]{30,}|AKIA[A-Z0-9]{16})/;
+function requireShareable(project, manifest, products) {
+  const tested = snapshotOf(project, manifest);
+  const same = (name) => existsSync(join(tested, name)) && readFileSync(join(tested, name)).equals(readFileSync(join(project, name)));
+  if (!products.every(same)) stop(`${manifest.version} 还没有装进仓库测过，或测过以后又改了。先升版本号、构建、装进测试库实测，再打包。`);
+  const code = products.map((name) => readFileSync(join(project, name), 'utf8')).join('\n');
+  if (code.includes('sourceMappingURL=data:')) stop('main.js 是调试用的构建，里面带着源码。运行 npm run build 后重新安装实测，再打包。');
+  // Windows 路径写进代码后，反斜杠会变成两个
+  const personal = [homedir(), ...(readApp()?.vaults ?? []).map((v) => v.path)].find((p) => code.includes(p) || code.includes(JSON.stringify(p).slice(1, -1)));
+  if (personal) stop(`插件里写死了这台电脑的路径 ${personal}，别人用不了。改成设置项，重新构建并实测后再打包。`);
+  if (SECRET.test(code)) stop('插件里有像密钥的内容，发出去等于公开。改成让使用者在设置页填自己的，重新构建并实测后再打包。');
+}
+const installGuide = (m, howTo) => `${m.name} ${m.version}
+${m.description ?? ''}
+
+【需要什么】
+Obsidian ${m.minAppVersion} 或更新的版本，在「设置 → 关于」里看。${m.isDesktopOnly ? '只能在电脑上用。' : ''}
+
+【怎么装】
+1. 用 Obsidian 打开你要装插件的仓库。
+2. 打开「设置 → 第三方插件」。看到「退出受限模式」时，点它。
+3. 找到「已安装插件」这一行，点右边的文件夹图标（打开插件文件夹）。
+4. 把「${m.id}」整个文件夹拖进去。
+5. 回到 Obsidian，点同一行的刷新图标（重新加载插件）。
+6. 在下面的列表里找到「${m.name}」，打开右边的开关。
+
+【怎么用】
+${howTo}
+
+【以后更新】
+打开新版的「${m.id}」文件夹，把里面的文件拖进原来的「${m.id}」文件夹，选「替换」。不要替换整个文件夹，否则你改过的设置会丢。再把插件的开关关掉、打开一次。
+`;
+function pack(dir) {
+  const { project, manifest } = readProject(dir);
+  requireBuild(project);
+  const products = PRODUCTS.filter((name) => existsSync(join(project, name)));
+  requireShareable(project, manifest, products);
+  const howTo = existsSync(join(project, HOW_TO)) ? readFileSync(join(project, HOW_TO), 'utf8').trim() : '';
+  if (!howTo) stop(`收到的人不知道怎么用。先在工程目录写「${HOW_TO}」，三到六行：先准备什么、点哪里、会看到什么、在哪里改设置。`);
+
+  const inside = [...products, ...(existsSync(join(project, 'LICENSE')) ? ['LICENSE'] : [])];
+  const file = join(project, PACKAGES, `${manifest.name.replace(/[\\/:*?"<>|]/g, '-')}-${manifest.version}.zip`);
+  mkdirSync(join(project, PACKAGES), { recursive: true });
+  writeFileSync(file, zip([
+    ['安装说明.txt', Buffer.from(`\uFEFF${installGuide(manifest, howTo)}`)], // 开头的标记让各系统的记事本都认出中文
+    ...inside.map((name) => [`${manifest.id}/${name}`, readFileSync(join(project, name))]),
+  ]));
+  console.log(`已打包：${file}\n包里有：安装说明.txt、${manifest.id}/（${inside.join('、')}）`);
+}
+
+// ============================================================
 //  入口
 // ============================================================
 const [command, ...rest] = process.argv.slice(2);
@@ -157,6 +214,7 @@ try {
   if (command === 'list') list();
   else if (command === 'install' && args.length === 2) process.exitCode = (await install(...args, rest.includes('--replace'))) ? 0 : 1;
   else if (command === 'rollback' && args.length >= 2) process.exitCode = (await rollback(...args)) ? 0 : 1;
+  else if (command === 'pack' && args.length === 1) pack(...args);
   else stop(USAGE);
 } catch (e) {
   if (!(e instanceof Stop)) throw e;

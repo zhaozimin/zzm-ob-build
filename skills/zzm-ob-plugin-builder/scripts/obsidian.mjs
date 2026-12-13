@@ -1,7 +1,7 @@
 /*
   [INPUT]: 读取 Obsidian 的仓库登记文件 obsidian.json 与仓库的配置目录；调用本机的 obsidian 命令。
-  [OUTPUT]: 导出 readApp（应用状态与仓库列表）、findVaults（按名字或路径找仓库）、configDir（仓库配置目录）、cli（调用命令行并判断成败）、cliVersion（Obsidian 版本，连不上为 null）、restricted（仓库是否开着安全模式，问不到为 null）、STEPS（给用户看的界面步骤）、VAULT_NEW（需求单里「没有测试库」的写法）。
-  [POS]: check-env.mjs 与 plugin.mjs 共用的 Obsidian 读取层。只读，不改任何仓库。
+  [OUTPUT]: 导出 readApp（应用状态与仓库列表）、findVaults（按名字或路径找仓库）、configDir（仓库配置目录）、cli（调用命令行并判断成败）、cliVersion（Obsidian 版本，连不上为 null）、restricted（仓库是否开着安全模式，问不到为 null）、STEPS（给用户看的界面步骤）、VAULT_NEW（需求单里「没有测试库」的写法）、PROJECTS（插件工程、工程清单与参考源码的总目录）。
+  [POS]: check-env.mjs、plugin.mjs、check-plan.mjs 与 find-plugin.mjs 共用的 Obsidian 读取层与常量。只读，不改任何仓库。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 */
 import { spawnSync } from 'node:child_process';
@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
 export const VAULT_NEW = '还没有，请带我新建';
+export const PROJECTS = join(homedir(), 'Obsidian插件');
 
 // 界面文字取自 Obsidian 简体中文界面
 export const STEPS = {

@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   [INPUT]: 依赖页内 #plan JSON（AI 每轮只改这里）、#prev JSON（上一版的 #plan，由 scripts/check-plan.mjs 嵌入）与 #audit-catalog JSON（追问维度与类型专项的唯一编号表）；同目录 zzm.css（设计系统）、ob-shell.css 与 ob-shell.js（与填写表共用的页头、票根、输入槽）和 logo.png。
-  [OUTPUT]: 提供开工前方案报告：逐句对照（可逐句纠正）、操作过程、AI 打算怎么做（可逐条纠正）与做好的标准、选择题、补充、折叠的范围/设置/自查/技术备注、复制反馈按钮。v2 起与上一版逐条对比，在原位置标红改过的字并写明原来的内容，版式不变。自查缺项时顶部警示且不进入开工状态。
+  [OUTPUT]: 提供开工前方案报告：逐句对照（可逐句纠正）、操作过程、AI 打算怎么做（可逐条纠正）与做好的标准、选择题、补充、折叠的范围/设置/参考插件/自查/技术备注、复制反馈按钮。v2 起与上一版逐条对比，在原位置标红改过的字并写明原来的内容，版式不变。自查缺项时顶部警示且不进入开工状态。
   [POS]: Skill 的方案报告模板。AI 把它与 zzm.css、ob-shell.css、ob-shell.js、logo.png 一起复制到插件工程 plan/，报告改名 plan-v<N>.html；替换 #plan 后先跑 scripts/check-plan.mjs，再用默认浏览器打开。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -90,11 +90,6 @@
     .kv ul { margin: 0; padding-left: 20px; }
     .kv .miss { color: var(--zzm-accent-ink); }
 
-    /* 底部操作条：常驻，随时可复制 */
-    .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: color-mix(in srgb, var(--zzm-surface) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--zzm-hairline); }
-    .bar .wrap { min-height: 68px; display: flex; align-items: center; gap: 16px; }
-    .summary { flex: 1; margin: 0; font-size: 13px; line-height: 20px; color: var(--zzm-muted); }
-    .summary b { color: var(--zzm-ink-strong); }
     .copy.go { background: var(--zzm-ok-ink); border-color: var(--zzm-ok-ink); }
     .manual { margin-top: 16px; font: 12px/20px var(--zzm-mono); min-height: 160px; }
 
@@ -107,7 +102,6 @@
       .row > .right::before { content: "AI 的理解："; color: var(--zzm-muted); font-size: 12px; }
       .row.single > .right { margin-top: 0; padding-top: 0; border-top: 0; }
       .row.single > .right::before { content: none; }
-      .bar .wrap { flex-wrap: wrap; padding-block: 8px; }
     }
   </style>
 </head>
@@ -162,6 +156,7 @@
     checks：做好的标准，每条是用户能亲手验证的一件事，覆盖每条路径与每种视图
     questions：选择题。from 写来自第几句；multi 为真可多选；rec 标推荐项；why 写为什么问
     scope / settings / tech：会改与不会改、可改项与默认值、技术备注（折叠）。设置页分标签页时，settings 每项加 tab 写标签名；判断方法见 references/settings-page.md
+    refs：参考插件，用户没点名时为空数组。每款写 name 名称、repo 仓库地址、license 许可证、learned 学了什么；学来的动作还要写进 pairs。方法见 references/reference-plugin.md
     audit：键为 U1–U11 与所选类型的全部编号，值写落在哪一句、哪个场景、哪道题或哪步做法；不适用写「不适用：原因」
   答过的题在下一版写进 pairs、scenes 或 approach，并从 questions 移除。
   ============================================================
@@ -245,6 +240,7 @@
   ],
   "scope": { "change": ["「项目」文件夹里新建笔记的属性"], "keep": ["已有笔记", "其他文件夹的笔记", "笔记正文"] },
   "settings": [ { "item": "生效的文件夹", "default": "项目" }, { "item": "默认状态", "default": "进行中" } ],
+  "refs": [],
   "tech": [
     "插件 ID：project-note-helper；仅桌面端（isDesktopOnly: true）；本地自用。",
     "在 workspace.onLayoutReady 之后注册 vault 的 create 事件，避免库加载时误触发。",
@@ -610,6 +606,8 @@
   compareKV('会改', prev?.scope?.change, plan.scope?.change);
   compareKV('不会改', prev?.scope?.keep, plan.scope?.keep);
   compareKV('设置项（默认值）', prev?.settings?.map(settingText), plan.settings?.map(settingText));
+  const refText = (r) => `${r.name}（${r.license}，${r.repo}）：${r.learned}`;
+  compareKV('参考插件', prev?.refs?.map(refText), plan.refs?.map(refText));
   addKV('AI 自查清单', Object.entries(required).map(([k, name]) => {
     const v = String(audit[k] || '').trim();
     return el('li', v ? null : 'miss', `${k} ${name}：${v || '没追问'}`);

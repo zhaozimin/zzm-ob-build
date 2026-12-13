@@ -3,7 +3,7 @@
 Agent Skills + Markdown + 独立 HTML
 
 <directory>
-skills/zzm-ob-plugin-builder/ - 接收需求单，驱动 Obsidian 插件开发与验收。
+skills/zzm-ob-plugin-builder/ - 自带使用教程，接收需求单，驱动 Obsidian 插件开发、验收、安装与打包。
 </directory>
 
 <config>

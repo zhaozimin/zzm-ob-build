@@ -5,7 +5,7 @@
 ## 开工前
 
 - 按 [Manifest](https://docs.obsidian.md/Reference/Manifest) 和 [插件提交要求](https://docs.obsidian.md/community-directory/submission-requirements-for-plugins) 核对名称、ID、描述、命令 ID、最低应用版本和平台。查社区目录中的名称与 ID。使用 Node.js 或 Electron API 时核对桌面限定要求，并据实设置 `isDesktopOnly`。声明移动端时用目标设备验收。
-- 对照 [开发者政策](https://docs.obsidian.md/community-directory/developer-policies) 核对禁止项、必须披露的行为、依赖许可、署名、商标与分支项目规则。重点检查客户端遥测、混淆、自更新、广告和所有网络或库外访问。需要网络时记录服务和用途。需要披露时在 README 中写清。正式发布前核对作者、权利归属和许可证。
+- 对照 [开发者政策](https://docs.obsidian.md/community-directory/developer-policies) 核对禁止项、必须披露的行为、依赖许可、署名、商标与分支项目规则。重点检查客户端遥测、混淆、自更新、广告和所有网络或库外访问。需要网络时记录服务和用途。需要披露时在 README 中写清。正式发布前核对作者、权利归属和许可证。学过别的插件时，按 [学习参考插件](reference-plugin.md) 第 4 节核对。
 - 用 [官方 ESLint](https://github.com/obsidianmd/eslint-plugin) 和 [自检清单](https://docs.obsidian.md/oo/plugin) 补充验证。记录错误与警告的来源和处理。自动工具无法代替人工阅读的项目逐项复核。
 
 ## 提交前

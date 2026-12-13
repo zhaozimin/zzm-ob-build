@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
   [INPUT]: 依赖同 Skill 的 assets/plan-report.html（#audit-catalog）、references/question-method.md、references/plugin-types.md 与 scripts/obsidian.mjs 的 VAULT_NEW；可选参数为一份方案报告路径。
-  [OUTPUT]: 无参数时核对编号表与两份参考文档一致、两页都引用共用外壳、填写表与环境检查对「没有测试库」写法相同、文档里的链接和成员清单与文件一致；带参数时核对方案报告的 #plan 数据完整、自查齐全、设置页分不分标签页有结论、编号表未被改动、外壳文件与 Skill 同版本，并把同目录上一版的 #plan 嵌入报告的 #prev，供页面对比标红。发现问题时逐条列出并以退出码 1 结束。
+  [OUTPUT]: 无参数时核对编号表与两份参考文档一致、两页都引用共用外壳、填写表与脚本对「没有测试库」「参考插件」写法相同、填写表每一步都有问号说明且说明里点名的选项真实存在、文档与网页里的相对链接、成员清单都与文件一致；带参数时核对方案报告的 #plan 数据完整、自查齐全、设置页分不分标签页有结论、参考插件学了什么有交代、编号表未被改动、外壳文件与 Skill 同版本，并把同目录上一版的 #plan 嵌入报告的 #prev，供页面对比标红。发现问题时逐条列出并以退出码 1 结束。
   [POS]: Skill 的方案报告门禁。SKILL.md 第 2 节要求打开报告前先跑它；改动清单编号后也跑它。只用 Node 内置模块。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 */
@@ -22,6 +22,8 @@ const errors = [];
 // 报告与填写表共用的设计系统与页头文件，报告所在目录必须带着同版本的副本
 const SHELL = ['zzm.css', 'ob-shell.css', 'ob-shell.js', 'logo.png'];
 const fail = (msg) => errors.push(msg);
+const nonEmpty = (v) => typeof v === 'string' && v.trim().length > 0;
+const REF_LABEL = '参考插件'; // 需求单里每款参考插件以它开头
 
 // ============================================================
 //  自检：编号表 ⇔ question-method.md / plugin-types.md
@@ -54,10 +56,25 @@ function selfCheck() {
     const html = read(join(ROOT, 'assets', page));
     for (const f of SHELL) if (!html.includes(`"${f}"`)) fail(`assets/${page} 没有引用 ${f}，两页页头会不一致`);
   }
-  if (!read(join(ROOT, 'assets/intake.html')).includes(`VAULT_NEW = '${VAULT_NEW}'`)) fail(`填写表里「没有测试库」的写法与 scripts/obsidian.mjs 不同，应为「${VAULT_NEW}」`);
+  const form = read(join(ROOT, 'assets/intake.js'));
+  if (!form.includes(`VAULT_NEW = '${VAULT_NEW}'`)) fail(`填写表里「没有测试库」的写法与 scripts/obsidian.mjs 不同，应为「${VAULT_NEW}」`);
+  if (!form.includes(`REF_LABEL = '${REF_LABEL}'`)) fail(`填写表里参考插件的开头与本脚本不同，应为「${REF_LABEL}」`);
+  checkHelp(read(join(ROOT, 'assets/intake.html')), form);
   checkDocs();
   const ids = [...Object.keys(catalog.universal), ...Object.values(catalog.types).flatMap(Object.keys)];
   ids.filter((id, i) => ids.indexOf(id) !== i).forEach((id) => fail(`编号 ${id} 重复`));
+}
+
+// ============================================================
+//  填写表的问号说明：一步一份；「拿不准时」点名的选项或按钮，页面上要有同名的
+// ============================================================
+function checkHelp(html, form) {
+  for (const [, step] of html.matchAll(/data-step="(\w+)"/g)) {
+    if (!html.includes(`aria-controls="help-${step}"`) || !html.includes(`id="help-${step}"`)) fail(`assets/intake.html 的「${step}」一步缺少问号说明`);
+  }
+  for (const [, tip] of html.matchAll(/<p class="unsure">(.*?)<\/p>/g)) {
+    for (const [, name] of tip.matchAll(/「([^」]+)」/g)) if (!form.includes(`label: '${name}'`) && !html.includes(`>${name}</button>`)) fail(`assets/intake.html 的问号说明提到「${name}」，填写表里没有这一项`);
+  }
 }
 
 // ============================================================
@@ -67,6 +84,10 @@ function checkDocs() {
   const docs = ['SKILL.md', ...readdirSync(join(ROOT, 'references')).filter((f) => f.endsWith('.md')).map((f) => `references/${f}`)];
   for (const doc of docs) {
     for (const [, link] of read(join(ROOT, doc)).matchAll(/\]\((?!https?:)([^)#]+)\)/g)) if (!existsSync(join(ROOT, dirname(doc), link))) fail(`${doc} 里的链接 ${link} 打不开`);
+  }
+  const pages = readdirSync(join(ROOT, 'assets')).filter((f) => f.endsWith('.html'));
+  for (const page of pages) {
+    for (const [, link] of read(join(ROOT, 'assets', page)).matchAll(/<(?:a|link|img|script)\b[^>]*?\s(?:href|src)="(?![a-z]+:|#)([^"#]+)/g)) if (!existsSync(join(ROOT, 'assets', link))) fail(`assets/${page} 里的链接 ${link} 打不开`);
   }
   const files = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).filter((f) => f.name !== '.DS_Store' && f.name !== '.impeccable').flatMap((f) => (f.isDirectory() ? files(`${dir}/${f.name}`) : [`${dir}/${f.name}`]));
   const listed = [...read(join(ROOT, 'CLAUDE.md')).matchAll(/^- `([^`]+)`/gm)].map((m) => m[1]).filter((m) => m.includes('/'));
@@ -113,7 +134,6 @@ function checkPlan(file) {
     else if (!readFileSync(local).equals(readFileSync(join(ROOT, 'assets', f)))) fail(`报告旁边的 ${f} 与 Skill 里的版本不同：重新复制`);
   }
 
-  const nonEmpty = (v) => typeof v === 'string' && v.trim().length > 0;
   if (!Number.isInteger(plan.version) || plan.version < 1) fail('version 应为从 1 开始的整数');
   if (!nonEmpty(plan.name)) fail('name 为空');
   if (plan.version > 1 && !(plan.changes || []).length) fail('v2 起 changes 要列出本版改动');
@@ -154,6 +174,7 @@ function checkPlan(file) {
   });
 
   checkSettings(plan, pairs);
+  checkRefs(plan, pairs);
 
   const required = { ...catalog.universal };
   types.forEach((t) => Object.assign(required, catalog.types[t] || {}));
@@ -188,6 +209,21 @@ function checkSettings(plan, pairs) {
 }
 
 // ============================================================
+//  参考插件：点了名就要有出处，学来的动作要让用户能纠正，规则见 references/reference-plugin.md
+// ============================================================
+function checkRefs(plan, pairs) {
+  const refs = plan.refs || [];
+  const asked = pairs.filter((p) => (p.said || '').includes(REF_LABEL)).length;
+  if (refs.length < asked) fail(`用户点名了 ${asked} 款参考插件，refs 只有 ${refs.length} 条：按 references/reference-plugin.md 读完源码再补上`);
+  refs.forEach((r, i) => {
+    const lack = ['name', 'repo', 'license', 'learned'].filter((k) => !nonEmpty(r[k]));
+    if (lack.length) { fail(`refs 第 ${i + 1} 条缺 ${lack.join('、')}`); return; }
+    if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(r.repo)) fail(`refs「${r.name}」的 repo 应为 https://github.com/作者/仓库`);
+    if (!pairs.some((p) => (p.understood || '').includes(r.name))) fail(`pairs 里要有一句理解点名「${r.name}」，写清从它学来的动作，让用户可以纠正`);
+  });
+}
+
+// ============================================================
 //  入口
 // ============================================================
 const target = process.argv[2];
@@ -202,4 +238,4 @@ if (errors.length) {
   errors.forEach((e, i) => console.error(`${i + 1}. ${e}`));
   process.exit(1);
 }
-console.log(target ? `通过：${target}` : '通过：编号表、参考文档、链接与成员清单一致');
+console.log(target ? `通过：${target}` : '通过：编号表、参考文档、问号说明、链接与成员清单一致');
